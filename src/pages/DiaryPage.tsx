@@ -1,25 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { Dialog } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
+import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
-import { diaryGet, diarySave } from "../lib/ipc";
+import { DiaryEntryEditor } from "../components/diary/DiaryEntryEditor";
+import { diaryCreate, diaryDelete, diaryList, Diary } from "../lib/ipc";
 import { prettyDate, shiftDate, toDateString } from "../lib/date";
 
-const TAGS = ["学习", "工作", "生活"];
-const AUTOSAVE_MS = 800;
+const SECTIONS = ["学习", "工作", "生活"] as const;
+type Section = (typeof SECTIONS)[number];
 
-type SaveStatus = "loading" | "idle" | "saving" | "saved" | "error";
-
-const STATUS_LABEL: Record<SaveStatus, string> = {
-  loading: "读取中…",
-  idle: "有未保存内容",
-  saving: "保存中…",
-  saved: "已保存到本机",
-  error: "保存失败",
-};
-
-/** 日记编辑页：一天一篇，纯文本分段，停止输入后自动保存。 */
+/** 日记编辑页：一天多条，按学习 / 工作 / 生活分区，每条独立自动保存。 */
 export default function DiaryPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -27,194 +21,162 @@ export default function DiaryPage() {
   const [date, setDate] = useState(() =>
     queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate) ? queryDate : toDateString(new Date()),
   );
-  const [content, setContent] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-  const [status, setStatus] = useState<SaveStatus>("loading");
+  const [entries, setEntries] = useState<Diary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState<Section | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Diary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const dirtyRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const queueRef = useRef<Promise<void>>(Promise.resolve());
-  const dateRef = useRef(date);
-  const contentRef = useRef(content);
-  const tagsRef = useRef(tags);
-
-  useEffect(() => {
-    dateRef.current = date;
-  }, [date]);
-
-  useEffect(() => {
-    if (queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate) && queryDate !== dateRef.current) {
-      setDate(queryDate);
-    }
-  }, [queryDate]);
-
-  // 同一日期的保存串行执行，避免防抖与切日期时产生并发覆盖。
-  const enqueueSave = useCallback((targetDate: string, text: string, nextTags: string[]) => {
-    queueRef.current = queueRef.current
-      .catch(() => {})
-      .then(async () => {
-        setStatus("saving");
-        try {
-          await diarySave(targetDate, text, nextTags);
-          if (targetDate === dateRef.current) {
-            setStatus("saved");
-            setError(null);
-          }
-        } catch (e) {
-          if (targetDate === dateRef.current) {
-            setStatus("error");
-            setError(String(e));
-          }
-        }
-      });
-    return queueRef.current;
-  }, []);
-
-  const scheduleSave = useCallback(
-    (targetDate: string, text: string, nextTags: string[]) => {
-      dirtyRef.current = true;
-      setStatus("idle");
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        dirtyRef.current = false;
-        void enqueueSave(targetDate, text, nextTags);
-      }, AUTOSAVE_MS);
-    },
-    [enqueueSave],
-  );
-
-  const loadDate = useCallback(async (target: string) => {
-    setStatus("loading");
+  const load = useCallback(async (target: string) => {
+    setLoading(true);
     setError(null);
     try {
-      const doc = await diaryGet(target);
-      setContent(doc?.content ?? "");
-      contentRef.current = doc?.content ?? "";
-      setTags(doc?.tags ?? []);
-      tagsRef.current = doc?.tags ?? [];
-      setStatus(doc ? "saved" : "idle");
+      setEntries(await diaryList({ start_date: target, end_date: target }));
     } catch (e) {
-      setContent("");
-      contentRef.current = "";
-      setTags([]);
-      tagsRef.current = [];
-      setStatus("error");
+      setEntries([]);
       setError(String(e));
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadDate(date);
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [date, loadDate]);
+    void load(date);
+  }, [date, load]);
 
-  const switchDate = async (delta: number | "today") => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
+  useEffect(() => {
+    if (queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate) && queryDate !== date) {
+      setDate(queryDate);
     }
-    if (dirtyRef.current) {
-      await enqueueSave(dateRef.current, contentRef.current, tagsRef.current);
-      dirtyRef.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryDate]);
+
+  const grouped = useMemo(() => {
+    const map: Record<Section, Diary[]> = { 学习: [], 工作: [], 生活: [] };
+    for (const entry of entries) {
+      const tag = SECTIONS.find((s) => entry.tags.includes(s)) ?? "生活";
+      map[tag].push(entry);
     }
-    const next = delta === "today" ? toDateString(new Date()) : shiftDate(dateRef.current, delta);
-    setDate(next);
+    return map;
+  }, [entries]);
+
+  const createEntry = async (tag: Section) => {
+    setCreating(tag);
+    setError(null);
+    try {
+      const created = await diaryCreate(date, "", [tag]);
+      setEntries((prev) => [created, ...prev]);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setCreating(null);
+    }
   };
 
-  const onContentChange = (text: string) => {
-    setContent(text);
-    contentRef.current = text;
-    scheduleSave(dateRef.current, text, tagsRef.current);
-  };
-
-  const toggleTag = (tag: string) => {
-    const next = tagsRef.current.includes(tag)
-      ? tagsRef.current.filter((t) => t !== tag)
-      : [...tagsRef.current, tag];
-    setTags(next);
-    tagsRef.current = next;
-    scheduleSave(dateRef.current, contentRef.current, next);
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setError(null);
+    try {
+      await diaryDelete(deleteTarget.id);
+      setEntries((prev) => prev.filter((e) => e.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch (e) {
+      setError(String(e));
+    }
   };
 
   return (
     <div className="page">
       <header className="page-header">
         <h2 className="riso-title">日记</h2>
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "var(--space-3)",
+            flexWrap: "wrap",
+          }}
+        >
           <span className="muted">{prettyDate(date)}</span>
+          <Button variant="ghost" onClick={() => setDate(shiftDate(date, -1))}>
+            上一天
+          </Button>
+          <Button variant="ghost" onClick={() => setDate(toDateString(new Date()))}>
+            回到今天
+          </Button>
+          <Button variant="ghost" onClick={() => setDate(shiftDate(date, 1))}>
+            下一天
+          </Button>
           <Button variant="ghost" onClick={() => navigate("/history")}>
             查看历史日记
           </Button>
         </div>
       </header>
 
-      <Card>
-        <div className="page-header">
-          <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-            <Button variant="ghost" onClick={() => void switchDate(-1)}>
-              上一天
-            </Button>
-            <Button variant="ghost" onClick={() => void switchDate("today")}>
-              回到今天
-            </Button>
-            <Button variant="ghost" onClick={() => void switchDate(1)}>
-              下一天
-            </Button>
-          </div>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            {STATUS_LABEL[status]}
-          </span>
-        </div>
+      <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+        同一天可写多条，按学习 / 工作 / 生活分开保存；周报会纳入全部条目。
+      </p>
 
-        <p className="muted" style={{ marginTop: "var(--space-3)", fontSize: "var(--font-size-sm)" }}>
-          标签可选，用来区分学习 / 工作 / 生活。内容只保存在本机，按日期归档。
-        </p>
-        <div
-          style={{
-            display: "flex",
-            gap: "var(--space-2)",
-            flexWrap: "wrap",
-            marginTop: "var(--space-2)",
-          }}
-        >
-          {TAGS.map((tag) => (
-            <Button
-              key={tag}
-              variant={tags.includes(tag) ? "primary" : "ghost"}
-              onClick={() => toggleTag(tag)}
-              aria-pressed={tags.includes(tag)}
-            >
-              {tag}
-            </Button>
+      {error && (
+        <div style={{ marginTop: "var(--space-3)" }}>
+          <ErrorState message={error} onRetry={() => void load(date)} />
+        </div>
+      )}
+      {loading ? (
+        <LoadingSkeleton rows={6} />
+      ) : (
+        <div className="section-stack">
+          {SECTIONS.map((tag) => (
+            <Card key={tag}>
+              <div className="page-header">
+                <h3>{tag}</h3>
+                <Button
+                  variant="primary"
+                  onClick={() => void createEntry(tag)}
+                  disabled={creating === tag}
+                >
+                  新增{tag}条目
+                </Button>
+              </div>
+              <div style={{ marginTop: "var(--space-3)" }}>
+                {grouped[tag].length === 0 ? (
+                  <EmptyState
+                    title={`这一天还没有${tag}条目`}
+                    description="点「新增条目」写下一条，内容按日期归档"
+                  />
+                ) : (
+                  grouped[tag].map((entry) => (
+                    <DiaryEntryEditor
+                      key={entry.id}
+                      entry={entry}
+                      tag={tag}
+                      onDelete={() => setDeleteTarget(entry)}
+                    />
+                  ))
+                )}
+              </div>
+            </Card>
           ))}
         </div>
+      )}
 
-        {error && (
-          <p className="text-danger" style={{ marginTop: "var(--space-3)" }}>
-            {error}；内容已保留在页面上，可继续编辑。
-          </p>
-        )}
-
-        <div style={{ marginTop: "var(--space-4)" }}>
-          {status === "loading" ? (
-            <LoadingSkeleton rows={6} />
-          ) : (
-            <textarea
-              className="textarea"
-              rows={16}
-              value={content}
-              onChange={(e) => onContentChange(e.target.value)}
-              placeholder="写下今天的记录，支持分段与换行…"
-              aria-label="日记正文"
-              style={{ width: "100%" }}
-            />
-          )}
-        </div>
-      </Card>
+      <Dialog
+        open={deleteTarget !== null}
+        title="删除日记条目"
+        onClose={() => setDeleteTarget(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
+              取消删除
+            </Button>
+            <Button variant="danger" onClick={() => void confirmDelete()}>
+              确认删除
+            </Button>
+          </>
+        }
+      >
+        <p>删除后这条日记无法恢复。</p>
+      </Dialog>
     </div>
   );
 }

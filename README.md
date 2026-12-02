@@ -41,7 +41,7 @@ scripts/build-theme.mjs 生成 tokens.css
 src/lib/ipc.ts          前后端唯一调用入口（类型安全封装）
 src/lib/ai.ts           AI 增强层，默认关闭，关闭时零网络请求
 src/lib/date.ts         本地日期与「周一至周日」周计算
-src/pages/DiaryPage.tsx 日记编辑（自动保存、按日期归档）
+src/pages/DiaryPage.tsx 日记编辑（一天多条、学习/工作/生活分区、自动保存）
 src/pages/WeeklyPage.tsx 周数据罗列、四段式初稿、上一周对比
 src/pages/HistoryPage.tsx 日记/周报历史与搜索
 src-tauri/migrations/   SQLite 迁移（PRAGMA user_version 版本化）

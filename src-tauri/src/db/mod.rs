@@ -54,6 +54,7 @@ impl Db {
         const MIGRATIONS: &[&str] = &[
             include_str!("../../migrations/0001_init.sql"),
             include_str!("../../migrations/0002_diary_weekly.sql"),
+            include_str!("../../migrations/0003_diary_entries.sql"),
         ];
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = (i + 1) as i64;

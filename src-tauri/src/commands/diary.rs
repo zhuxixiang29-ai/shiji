@@ -47,43 +47,59 @@ fn row_to_diary(r: &rusqlite::Row<'_>) -> rusqlite::Result<Diary> {
     })
 }
 
-fn query_by_date(conn: &Connection, date: &str) -> CmdResult<Option<Diary>> {
+fn query_by_id(conn: &Connection, id: i64) -> CmdResult<Option<Diary>> {
     let mut stmt = conn.prepare(
-        "SELECT id, date, content, tags, created_at, updated_at FROM Diary WHERE date = ?1",
+        "SELECT id, date, content, tags, created_at, updated_at FROM Diary WHERE id = ?1",
     )?;
-    let mut rows = stmt.query(params![date])?;
+    let mut rows = stmt.query(params![id])?;
     match rows.next()? {
         Some(r) => Ok(Some(row_to_diary(r)?)),
         None => Ok(None),
     }
 }
 
-pub fn get_diary(db: &Db, date: &str) -> CmdResult<Option<Diary>> {
+pub fn create_diary(db: &Db, date: &str, content: &str, tags: Vec<String>) -> CmdResult<Diary> {
     valid_date(date)?;
+    let tags = normalize_tags(tags);
+    let tags_json = serde_json::to_string(&tags)
+        .map_err(|e| AppError(format!("标签序列化失败: {e}")))?;
+    let now = now_iso();
+    let id = {
+        let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+        conn.execute(
+            "INSERT INTO Diary(date, content, tags, created_at, updated_at)
+             VALUES(?1, ?2, ?3, ?4, ?4)",
+            params![date, content, tags_json, now],
+        )?;
+        conn.last_insert_rowid()
+    };
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    query_by_date(&conn, date)
+    query_by_id(&conn, id)?.ok_or_else(|| AppError("日记创建后未能读回".into()))
 }
 
-pub fn save_diary(db: &Db, date: &str, content: &str, tags: Vec<String>) -> CmdResult<Diary> {
-    valid_date(date)?;
+pub fn update_diary(db: &Db, id: i64, content: &str, tags: Vec<String>) -> CmdResult<Diary> {
     let tags = normalize_tags(tags);
     let tags_json = serde_json::to_string(&tags)
         .map_err(|e| AppError(format!("标签序列化失败: {e}")))?;
     let now = now_iso();
     {
         let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-        conn.execute(
-            "INSERT INTO Diary(date, content, tags, created_at, updated_at)
-             VALUES(?1, ?2, ?3, ?4, ?4)
-             ON CONFLICT(date) DO UPDATE SET
-               content = excluded.content,
-               tags = excluded.tags,
-               updated_at = excluded.updated_at",
-            params![date, content, tags_json, now],
+        let changed = conn.execute(
+            "UPDATE Diary SET content = ?2, tags = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, content, tags_json, now],
         )?;
+        if changed == 0 {
+            return Err(AppError("找不到这条日记".into()));
+        }
     }
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    query_by_date(&conn, date)?.ok_or_else(|| AppError("日记保存后未能读回".into()))
+    query_by_id(&conn, id)?.ok_or_else(|| AppError("日记保存后未能读回".into()))
+}
+
+pub fn delete_diary(db: &Db, id: i64) -> CmdResult<()> {
+    let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    conn.execute("DELETE FROM Diary WHERE id = ?1", params![id])?;
+    Ok(())
 }
 
 pub fn list_diaries(
@@ -132,13 +148,18 @@ pub fn list_diaries(
 }
 
 #[tauri::command]
-pub fn diary_get(db: State<Db>, date: String) -> CmdResult<Option<Diary>> {
-    get_diary(db.inner(), &date)
+pub fn diary_create(db: State<Db>, date: String, content: String, tags: Vec<String>) -> CmdResult<Diary> {
+    create_diary(db.inner(), &date, &content, tags)
 }
 
 #[tauri::command]
-pub fn diary_save(db: State<Db>, date: String, content: String, tags: Vec<String>) -> CmdResult<Diary> {
-    save_diary(db.inner(), &date, &content, tags)
+pub fn diary_update(db: State<Db>, id: i64, content: String, tags: Vec<String>) -> CmdResult<Diary> {
+    update_diary(db.inner(), id, &content, tags)
+}
+
+#[tauri::command]
+pub fn diary_delete(db: State<Db>, id: i64) -> CmdResult<()> {
+    delete_diary(db.inner(), id)
 }
 
 #[tauri::command]
@@ -156,7 +177,6 @@ pub fn diary_list(
 mod tests {
     use super::*;
     use crate::db::Db;
-    use rusqlite::params;
 
     fn temp_db(name: &str) -> (Db, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("shiji-diary-{}-{name}", std::process::id()));
@@ -166,57 +186,37 @@ mod tests {
     }
 
     #[test]
-    fn diary_upsert_keeps_one_row_per_date() {
-        let (db, dir) = temp_db("upsert");
-        {
-            let conn = db.0.lock().unwrap();
-            conn.execute(
-                "INSERT INTO Diary(date, content, tags, created_at, updated_at)
-                 VALUES('2026-12-02', '第一行', '[\"学习\"]', '2026-12-02T08:00:00', '2026-12-02T08:00:00')",
-                params![],
-            )
-            .unwrap();
-        }
-        let saved = save_diary(
-            &db,
-            "2026-12-02",
-            "第一行\n第二行",
-            vec!["学习".into(), "工作".into()],
-        )
-        .unwrap();
-        assert_eq!(saved.content, "第一行\n第二行");
-        assert_eq!(saved.tags, vec!["学习", "工作"]);
-        assert_eq!(saved.created_at, "2026-12-02T08:00:00");
-        let conn = db.0.lock().unwrap();
-        let count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM Diary WHERE date = '2026-12-02'", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(count, 1);
-        drop(conn);
+    fn diary_create_allows_multiple_entries_and_update_delete() {
+        let (db, dir) = temp_db("entries");
+        let first = create_diary(&db, "2026-12-02", "学习条目", vec!["学习".into()]).unwrap();
+        let saved = update_diary(&db, first.id, "学习条目已改", vec!["学习".into()]).unwrap();
+        assert_eq!(saved.content, "学习条目已改");
+        assert_eq!(saved.created_at, first.created_at);
+
+        let second = create_diary(&db, "2026-12-02", "工作条目", vec!["工作".into()]).unwrap();
+        assert_ne!(second.id, first.id);
+        let all = list_diaries(&db, None, None, None, None).unwrap();
+        assert_eq!(all.len(), 2, "同一天应保留两条日记");
+
+        delete_diary(&db, first.id).unwrap();
+        let left = list_diaries(&db, None, None, None, None).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, second.id);
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn diary_list_filters_by_date_tag_and_keyword() {
         let (db, dir) = temp_db("list");
-        {
-            let conn = db.0.lock().unwrap();
-            conn.execute(
-                "INSERT INTO Diary(date, content, tags, created_at, updated_at) VALUES
-                 ('2026-12-01', '学了 Rust', '[\"学习\"]', 't', 't'),
-                 ('2026-12-02', '开会卡住了', '[\"工作\"]', 't', 't')",
-                params![],
-            )
-            .unwrap();
-        }
-        let all = list_diaries(&db, None, None, None, None).unwrap();
-        assert_eq!(all.len(), 2);
-        assert_eq!(all[0].date, "2026-12-02");
+        create_diary(&db, "2026-12-01", "学了 Rust", vec!["学习".into()]).unwrap();
+        create_diary(&db, "2026-12-02", "开会卡住了", vec!["工作".into()]).unwrap();
+        create_diary(&db, "2026-12-02", "晚饭后散步", vec!["生活".into()]).unwrap();
 
+        let all = list_diaries(&db, None, None, None, None).unwrap();
+        assert_eq!(all.len(), 3);
         let tagged = list_diaries(&db, None, None, Some("学习".into()), None).unwrap();
         assert_eq!(tagged.len(), 1);
         assert_eq!(tagged[0].content, "学了 Rust");
-
         let found = list_diaries(&db, None, None, None, Some("卡住".into())).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].date, "2026-12-02");
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn invalid_date_is_rejected() {
         let (db, dir) = temp_db("invalid");
-        assert!(get_diary(&db, "2026/12/02").is_err());
+        assert!(create_diary(&db, "2026/12/02", "测试", vec![]).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

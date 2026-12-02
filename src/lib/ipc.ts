@@ -277,9 +277,11 @@ export const todaySummary = () => invoke<TodaySummary>("today_summary");
 
 // ============ diary ============
 
-export const diaryGet = (date: string) => invoke<Diary | null>("diary_get", { date });
-export const diarySave = (date: string, content: string, tags: string[]) =>
-  invoke<Diary>("diary_save", { date, content, tags });
+export const diaryCreate = (date: string, content: string, tags: string[]) =>
+  invoke<Diary>("diary_create", { date, content, tags });
+export const diaryUpdate = (id: number, content: string, tags: string[]) =>
+  invoke<Diary>("diary_update", { id, content, tags });
+export const diaryDelete = (id: number) => invoke<void>("diary_delete", { id });
 export const diaryList = (query: {
   start_date?: string | null;
   end_date?: string | null;

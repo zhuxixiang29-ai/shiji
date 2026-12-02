@@ -518,7 +518,7 @@ pub fn weekly_report_list(db: State<Db>, keyword: Option<String>) -> CmdResult<V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::diary::save_diary;
+    use crate::commands::diary::create_diary;
     use crate::db::Db;
     use rusqlite::params;
 
@@ -541,7 +541,7 @@ mod tests {
     #[test]
     fn weekly_data_lists_all_four_sources() {
         let (db, dir) = temp_db("sources");
-        save_diary(&db, "2026-12-01", "周一日记", vec!["学习".into()]).unwrap();
+        create_diary(&db, "2026-12-01", "周一日记", vec!["学习".into()]).unwrap();
         {
             let conn = db.0.lock().unwrap();
             conn.execute(
@@ -582,8 +582,8 @@ mod tests {
     #[test]
     fn weekly_data_excludes_out_of_range_rows() {
         let (db, dir) = temp_db("range");
-        save_diary(&db, "2026-11-29", "上周日", vec![]).unwrap();
-        save_diary(&db, "2026-11-30", "本周一", vec![]).unwrap();
+        create_diary(&db, "2026-11-29", "上周日", vec![]).unwrap();
+        create_diary(&db, "2026-11-30", "本周一", vec![]).unwrap();
         let data = collect_weekly_data(&db, "2026-11-30").unwrap();
         assert_eq!(data.diaries.len(), 1);
         assert_eq!(data.diaries[0].date, "2026-11-30");
@@ -595,8 +595,8 @@ mod tests {
         let tuesday = shift_date_str(&monday, 1).unwrap();
         let overdue = shift_date_str(&today(), -1).unwrap();
         let upcoming = shift_date_str(&today(), 14).unwrap();
-        save_diary(db, &monday, "学到复习算法\n周末再练一遍", vec!["学习".into()]).unwrap();
-        save_diary(db, &tuesday, "开会卡住了", vec!["工作".into()]).unwrap();
+        create_diary(db, &monday, "学到复习算法\n周末再练一遍", vec!["学习".into()]).unwrap();
+        create_diary(db, &tuesday, "开会卡住了", vec!["工作".into()]).unwrap();
         {
             let conn = db.0.lock().unwrap();
             conn.execute(
