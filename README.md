@@ -17,8 +17,12 @@ npm run tauri dev
 
 ```bash
 npm run tauri build
-# 产物：src-tauri/target/release/bundle/
+# 产物：
+#   src-tauri/target/release/bundle/macos/拾级.app
+#   src-tauri/target/release/bundle/dmg/拾级_0.1.0_aarch64.dmg
 ```
+
+`tauri` 脚本经 `scripts/tauri-cli.mjs` 转发；macOS 下 `build` 成功后用 `hdiutil` 直接生成 DMG，避开 Tauri 内置 create-dmg 脚本在本机的 grep 兼容问题。单独重生成 DMG 可运行 `npm run build:dmg`。
 
 ## 自检
 

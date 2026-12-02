@@ -10,7 +10,8 @@
     "lint:tokens": "node scripts/lint-tokens.mjs",
     "lint:copy": "node scripts/copy-lint.mjs src",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "build:dmg": "node scripts/build-dmg.mjs",
+    "tauri": "node scripts/tauri-cli.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
