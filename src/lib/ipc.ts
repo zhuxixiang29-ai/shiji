@@ -122,6 +122,15 @@ export interface NoteLink {
   updated_at: string;
 }
 
+export interface Diary {
+  id: number;
+  date: string;
+  content: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
 // ============ settings ============
 
 export const getSetting = (key: string) =>
@@ -215,6 +224,24 @@ export const sessionStats = (days: number) =>
 // ============ today 聚合 ============
 
 export const todaySummary = () => invoke<TodaySummary>("today_summary");
+
+// ============ diary ============
+
+export const diaryGet = (date: string) => invoke<Diary | null>("diary_get", { date });
+export const diarySave = (date: string, content: string, tags: string[]) =>
+  invoke<Diary>("diary_save", { date, content, tags });
+export const diaryList = (query: {
+  start_date?: string | null;
+  end_date?: string | null;
+  tag?: string | null;
+  keyword?: string | null;
+}) =>
+  invoke<Diary[]>("diary_list", {
+    startDate: query.start_date ?? null,
+    endDate: query.end_date ?? null,
+    tag: query.tag ?? null,
+    keyword: query.keyword ?? null,
+  });
 
 // ============ import ============
 

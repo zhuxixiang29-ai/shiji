@@ -1,3 +1,4 @@
+pub mod diary;
 pub mod import;
 pub mod path;
 pub mod review;

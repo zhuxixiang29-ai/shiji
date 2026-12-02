@@ -51,7 +51,10 @@ impl Db {
         let conn = self.0.lock().map_err(|e| AppError(e.to_string()))?;
         let version: i64 =
             conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        const MIGRATIONS: &[&str] = &[include_str!("../../migrations/0001_init.sql")];
+        const MIGRATIONS: &[&str] = &[
+            include_str!("../../migrations/0001_init.sql"),
+            include_str!("../../migrations/0002_diary_weekly.sql"),
+        ];
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = (i + 1) as i64;
             if version < v {
