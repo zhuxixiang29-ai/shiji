@@ -1,6 +1,6 @@
 # 拾级
 
-单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图；另含按日期归档的日记与固定四段式周报（本地存储，不接大模型）。
+单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的学习计划；另含按日期归档的日记与固定四段式周报（本地存储，不接大模型）。
 
 技术栈：Tauri 2 + React 19 + TypeScript + SQLite（rusqlite）。笔记正文不进平台，外接 Obsidian vault 双向读写。
 
@@ -50,7 +50,9 @@ scripts/build-theme.mjs 生成 tokens.css
 src/lib/ipc.ts          前后端唯一调用入口（类型安全封装）
 src/lib/ai.ts           AI 增强层，默认关闭；请求走 Rust，key 在钥匙串
 src/lib/date.ts         本地日期与「周一至周日」周计算
-src/pages/TodayPage.tsx 首页：下一件事、今日复习、今日摘要
+src/pages/TodayPage.tsx 首页：今日计划、今日复习、路径下一步、今日摘要
+src/pages/PlansPage.tsx 计划中心：筛选、按周分组、行内改状态
+src/components/plan/    计划行与新建/编辑对话框
 src/pages/ReviewPage.tsx 复习中心：队列、建卡、暂停、撤销
 src/pages/DiaryPage.tsx 日记编辑（一天多条、学习/工作/生活分区、自动保存）
 src/pages/WeeklyPage.tsx 周数据罗列、四段式初稿、上一周对比、AI 辅助
@@ -62,6 +64,8 @@ src-tauri/src/commands/vault_watch.rs  vault 文件监听（防抖 + 忽略表�
 src-tauri/src/commands/ai.rs      DeepSeek/OpenAI 兼容流式补全与取消
 src-tauri/src/commands/diary.rs  日记读写与列表
 src-tauri/src/commands/weekly.rs 周数据汇总与周报生成/保存/列表
+src-tauri/src/commands/plan.rs  计划 CRUD、状态流转、周次推导、统计
+src-tauri/src/dates.rs  本地日历日与周一/周日计算（计划与周报共用）
 src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 ```
 
@@ -69,10 +73,11 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 
 - SQLite：应用数据目录 `shiji.db`（macOS: `~/Library/Application Support/cn.shiji.app/`）
 - 自动备份：同目录 `backups/`，每天首次启动生成一份，保留最近 30 份
-- 回收站：软删除的路径/里程碑/技能/卡片/日记/周报，保留 30 天
+- 回收站：软删除的路径/里程碑/技能/卡片/日记/周报/计划，保留 30 天
 - 笔记正文：你自己的 Obsidian vault，由设置页选择目录；平台只存相对路径与 hash
 - API Key：macOS 钥匙串（`cn.shiji.app` / `ai_api_key`），SQLite 只存引用；导出与日志都不含 Key
 - 日记与周报：仅存本机 `shiji.db` 的 `Diary` / `WeeklyReport` 表，不对外分享
+- 计划：`Plan` 表，`week_start` 在写入时按开始日期推导并落库，查询不再临时算
 
 ## 设计约束
 

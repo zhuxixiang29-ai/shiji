@@ -2,7 +2,7 @@
 
 use crate::commands::diary::{list_diaries, Diary};
 use crate::db::{today, AppError, CmdResult, Db};
-use chrono::{Datelike, Duration, NaiveDate};
+use chrono::{Duration, NaiveDate};
 use rusqlite::{params, params_from_iter, types::Value};
 use serde::Serialize;
 use tauri::State;
@@ -72,10 +72,7 @@ struct PendingMilestoneRow {
 }
 
 fn monday_of(date: &str) -> CmdResult<NaiveDate> {
-    let d = NaiveDate::parse_from_str(date, "%Y-%m-%d")
-        .map_err(|_| AppError("日期格式应为 YYYY-MM-DD".into()))?;
-    let back = d.weekday().num_days_from_monday() as i64;
-    Ok(d - Duration::days(back))
+    crate::dates::monday_of(date)
 }
 
 pub fn collect_weekly_data(db: &Db, week_start: &str) -> CmdResult<WeeklyData> {

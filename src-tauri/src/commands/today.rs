@@ -7,9 +7,10 @@ pub struct TodaySummary {
     pub due_review_count: i64,
     pub planned_minutes: i64,
     pub streak_days: i64,
+    pub plan_today_pending: i64,
 }
 
-/// 首页概览条：今日到期复习数 / 今日已学时长 / 连续学习天数。
+/// 首页概览条：今日到期复习数 / 今日已学时长 / 连续学习天数 / 今日计划待办数。
 #[tauri::command]
 pub fn today_summary(db: State<Db>) -> CmdResult<TodaySummary> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
@@ -53,9 +54,17 @@ pub fn today_summary(db: State<Db>) -> CmdResult<TodaySummary> {
             break;
         }
     }
+    let plan_today_pending: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM Plan
+         WHERE deleted_at IS NULL AND status <> 'done'
+           AND start_date <= ?1 AND end_date >= ?1",
+        [&today_str],
+        |r| r.get(0),
+    )?;
     Ok(TodaySummary {
         due_review_count,
         planned_minutes,
         streak_days: streak,
+        plan_today_pending,
     })
 }

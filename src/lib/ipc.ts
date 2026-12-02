@@ -91,6 +91,7 @@ export interface TodaySummary {
   due_review_count: number;
   planned_minutes: number;
   streak_days: number;
+  plan_today_pending: number;
 }
 
 // ============ vault / 设置 ============
@@ -191,6 +192,67 @@ export interface ReportSections {
   next_plan: string;
 }
 
+// ============ 学习计划（0.3.0） ============
+
+export type PlanStatus = "todo" | "doing" | "done";
+/** 1 高 / 2 中 / 3 低 */
+export type PlanPriority = 1 | 2 | 3;
+/** manual 手录；csv / xlsx / text 来自批量导入 */
+export type PlanSource = "manual" | "csv" | "xlsx" | "text";
+
+export interface Plan {
+  id: number;
+  title: string;
+  content: string | null;
+  start_date: string;
+  end_date: string;
+  status: PlanStatus;
+  priority: number;
+  note: string | null;
+  /** 开始日期所在周的周一，后端写入时算好 */
+  week_start: string;
+  source: PlanSource;
+  source_batch: string | null;
+  done_at: string | null;
+  ord: number;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface PlanStats {
+  total: number;
+  todo: number;
+  doing: number;
+  done: number;
+  overdue: number;
+  today_pending: number;
+  week_pending: number;
+}
+
+/** all / today / week / overdue / done / todo / doing */
+export type PlanFilter = "all" | "today" | "week" | "overdue" | "done" | "todo" | "doing";
+
+export interface PlanInput {
+  title: string;
+  content?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  priority?: number | null;
+  note?: string | null;
+}
+
+export const PLAN_PRIORITY_LABEL: Record<number, string> = {
+  1: "高",
+  2: "中",
+  3: "低",
+};
+
+export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
+  todo: "未开始",
+  doing: "进行中",
+  done: "已完成",
+};
+
 // ============ 数据安全（0.2.0） ============
 
 export interface BackupEntry {
@@ -243,7 +305,8 @@ export type TrashEntity =
   | "skill"
   | "review"
   | "diary"
-  | "weekly";
+  | "weekly"
+  | "plan";
 
 export interface TrashItem {
   entity: TrashEntity;
@@ -428,6 +491,32 @@ export const weeklyReportSave = (weekStart: string, sections: ReportSections) =>
   });
 export const weeklyReportList = (keyword?: string) =>
   invoke<WeeklyReport[]>("weekly_report_list", { keyword: keyword ?? null });
+
+// ============ plan ============
+
+export const planList = (query: {
+  filter?: PlanFilter;
+  priority?: number | null;
+  from?: string | null;
+  to?: string | null;
+  limit?: number | null;
+} = {}) =>
+  invoke<Plan[]>("plan_list", {
+    filter: query.filter ?? null,
+    priority: query.priority ?? null,
+    from: query.from ?? null,
+    to: query.to ?? null,
+    limit: query.limit ?? null,
+  });
+
+export const planCreate = (input: PlanInput) =>
+  invoke<Plan>("plan_create", { input });
+export const planUpdate = (input: PlanInput & { id: number }) =>
+  invoke<Plan>("plan_update", { input });
+export const planSetStatus = (id: number, status: PlanStatus) =>
+  invoke<Plan>("plan_set_status", { id, status });
+export const planDelete = (id: number) => invoke<void>("plan_delete", { id });
+export const planStats = () => invoke<PlanStats>("plan_stats");
 
 // ============ import ============
 

@@ -4,9 +4,10 @@ interface Props {
   summary: TodaySummary | null;
 }
 
-/** 概览条：待办复习数 / 今日已学时长 / 连续天数。 */
+/** 概览条：今日计划待办 / 待复习 / 今日已学 / 连续天数。 */
 export function SummaryStrip({ summary }: Props) {
   const items = [
+    { label: "今日计划待办", value: summary?.plan_today_pending ?? 0, unit: "条" },
     { label: "待复习", value: summary?.due_review_count ?? 0, unit: "张" },
     { label: "今日已学", value: summary?.planned_minutes ?? 0, unit: "分钟" },
     { label: "连续学习", value: summary?.streak_days ?? 0, unit: "天" },

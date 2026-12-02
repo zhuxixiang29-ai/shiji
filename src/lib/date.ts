@@ -37,3 +37,36 @@ export function prettyDate(date: string): string {
 export function prettyWeek(weekStart: string): string {
   return `${prettyDate(weekStart)} ~ ${prettyDate(shiftDate(weekStart, 6))}`;
 }
+
+/** ISO 周归属：跨年周按 ISO 8601 算到所属年份。 */
+export function isoWeek(date: string): { year: number; week: number } {
+  const d = parseDate(date);
+  // 以周四判定归属年：把日期移到本周周四
+  const thursday = new Date(d);
+  thursday.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 3);
+  const year = thursday.getFullYear();
+  const firstThursday = new Date(year, 0, 4);
+  firstThursday.setDate(
+    firstThursday.getDate() - ((firstThursday.getDay() + 6) % 7) + 3
+  );
+  const week =
+    1 + Math.round((thursday.getTime() - firstThursday.getTime()) / (7 * 86400000));
+  return { year, week };
+}
+
+export function shortDate(date: string): string {
+  return date.slice(5);
+}
+
+/** 周分组标题，例：`2026-W49（11-30 ~ 12-06）`。 */
+export function weekGroupLabel(weekStart: string): string {
+  const { year, week } = isoWeek(weekStart);
+  return `${year}-W${String(week).padStart(2, "0")}（${shortDate(weekStart)} ~ ${shortDate(
+    shiftDate(weekStart, 6)
+  )}）`;
+}
+
+/** 计划日期区间展示：单日只写一天。 */
+export function planRange(start: string, end: string): string {
+  return start === end ? shortDate(start) : `${shortDate(start)} ~ ${shortDate(end)}`;
+}

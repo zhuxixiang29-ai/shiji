@@ -4,12 +4,14 @@ import { useReviewStore } from "../store/review";
 import { usePathStore } from "../store/path";
 import { useSkillStore } from "../store/skill";
 import {
-  reviewStats,
-  sessionStats,
-  todaySummary,
+  Plan,
   ReviewStatsDay,
   StudyStatsDay,
   TodaySummary,
+  planList,
+  reviewStats,
+  sessionStats,
+  todaySummary,
 } from "../lib/ipc";
 import { TodayHeader } from "../components/today/TodayHeader";
 import { SummaryStrip } from "../components/today/SummaryStrip";
@@ -17,6 +19,7 @@ import { ReviewQueueCard } from "../components/today/ReviewQueueCard";
 import { NextActionCard } from "../components/today/NextActionCard";
 import { SkillPracticeCard } from "../components/today/SkillPracticeCard";
 import { StudyLogCard } from "../components/today/StudyLogCard";
+import { TodayPlansCard } from "../components/today/TodayPlansCard";
 import { AIAskCard } from "../components/ai/AIAskCard";
 import { ReviewStatsChart, StudyMinutesChart } from "../components/stats/StatsCharts";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -27,8 +30,8 @@ import { Card } from "../components/ui/Card";
 import { notify } from "../lib/notify";
 
 /**
- * 首页 · 今日复习与待办：只做聚合，增删改在各自子页。
- * 层级：到期复习 > 逾期里程碑 > 今日计划 > 技能练习。
+ * 首页 · 今日计划、复习与待办：只做聚合，增删改在各自子页。
+ * 层级：今日计划 > 到期复习 > 逾期里程碑 > 技能练习。
  */
 export default function TodayPage() {
   const navigate = useNavigate();
@@ -39,6 +42,7 @@ export default function TodayPage() {
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [reviewDays, setReviewDays] = useState<ReviewStatsDay[]>([]);
   const [studyDays, setStudyDays] = useState<StudyStatsDay[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [notified, setNotified] = useState(false);
 
   const loadSummary = () => {
@@ -58,6 +62,12 @@ export default function TodayPage() {
       .catch((e) => setSummaryError(String(e)));
   };
 
+  const loadPlans = () => {
+    planList({ filter: "today", limit: 5 })
+      .then(setPlans)
+      .catch(() => setPlans([]));
+  };
+
   const loadStats = () => {
     reviewStats(14).then(setReviewDays).catch(() => setReviewDays([]));
     sessionStats(14).then(setStudyDays).catch(() => setStudyDays([]));
@@ -68,6 +78,7 @@ export default function TodayPage() {
     path.loadNextActions();
     skill.load();
     loadSummary();
+    loadPlans();
     loadStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -95,9 +106,20 @@ export default function TodayPage() {
         <SummaryStrip summary={summary} />
       )}
 
+      <TodayPlansCard
+        plans={plans}
+        onChanged={() => {
+          loadPlans();
+          loadSummary();
+        }}
+      />
+
       <Card>
         <div className="page-header">
-          <h3>今日计划</h3>
+          <h3>学习打卡</h3>
+          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+            记一笔时长，驱动统计与连续天数
+          </span>
         </div>
         <div style={{ marginTop: "var(--space-3)" }}>
           <StudyLogCard
@@ -164,6 +186,9 @@ export default function TodayPage() {
       <section className="section-stack" aria-labelledby="sec-quick">
         <h3 id="sec-quick">快捷操作</h3>
         <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+          <Button variant="ghost" onClick={() => navigate("/plans")}>
+            查看计划
+          </Button>
           <Button variant="ghost" onClick={() => navigate("/paths")}>
             查看路径
           </Button>

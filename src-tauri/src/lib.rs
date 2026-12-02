@@ -1,4 +1,5 @@
 mod commands;
+mod dates;
 mod db;
 mod sm2;
 mod vault;
@@ -100,6 +101,12 @@ pub fn run() {
             commands::weekly::weekly_report_reset,
             commands::weekly::weekly_report_save,
             commands::weekly::weekly_report_list,
+            commands::plan::plan_list,
+            commands::plan::plan_create,
+            commands::plan::plan_update,
+            commands::plan::plan_set_status,
+            commands::plan::plan_delete,
+            commands::plan::plan_stats,
             commands::import::import_files,
             commands::import::import_cancel,
             commands::import::import_records,

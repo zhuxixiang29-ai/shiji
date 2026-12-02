@@ -744,14 +744,35 @@ fn collect_trash(conn: &Connection) -> CmdResult<Vec<TrashItem>> {
         push("weekly", "周报", id, start, end, at);
     }
 
+    let mut stmt = conn.prepare(
+        "SELECT id, title, start_date || ' ~ ' || end_date, deleted_at
+         FROM Plan WHERE deleted_at IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
+        ))
+    })?;
+    for row in rows {
+        let (id, title, range, at) = row?;
+        push("plan", "计划", id, title, range, at);
+    }
+
     out.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
     Ok(out)
 }
 
+pub fn list_trash(db: &Db) -> CmdResult<Vec<TrashItem>> {
+    let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    collect_trash(&conn)
+}
+
 #[tauri::command]
 pub fn trash_list(db: tauri::State<Db>) -> CmdResult<Vec<TrashItem>> {
-    let conn = db.inner().0.lock().map_err(|e| AppError(e.to_string()))?;
-    collect_trash(&conn)
+    list_trash(db.inner())
 }
 
 fn table_of(entity: &str) -> CmdResult<(&'static str, &'static str)> {
@@ -762,6 +783,7 @@ fn table_of(entity: &str) -> CmdResult<(&'static str, &'static str)> {
         "review" => Ok(("ReviewCard", "复习卡")),
         "diary" => Ok(("Diary", "日记")),
         "weekly" => Ok(("WeeklyReport", "周报")),
+        "plan" => Ok(("Plan", "计划")),
         other => Err(AppError(format!("未知的回收站类型：{other}"))),
     }
 }
@@ -816,7 +838,16 @@ pub fn purge_trash(db: &Db, days: i64) -> CmdResult<usize> {
     let mut conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let tx = conn.transaction()?;
     let mut removed = 0;
-    for t in ["ReviewLog", "Milestone", "ReviewCard", "Diary", "WeeklyReport", "Path", "Skill"] {
+    for t in [
+        "ReviewLog",
+        "Milestone",
+        "ReviewCard",
+        "Diary",
+        "WeeklyReport",
+        "Plan",
+        "Path",
+        "Skill",
+    ] {
         // ReviewLog 跟随卡片级联，这里只清有 deleted_at 列的表
         if t == "ReviewLog" {
             continue;

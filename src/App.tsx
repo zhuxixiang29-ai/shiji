@@ -5,12 +5,14 @@ import {
   CalendarRange,
   History,
   Layers,
+  ListTodo,
   NotebookPen,
   Map,
   Sprout,
   Settings,
 } from "lucide-react";
 import TodayPage from "./pages/TodayPage";
+import PlansPage from "./pages/PlansPage";
 import ReviewPage from "./pages/ReviewPage";
 import DiaryPage from "./pages/DiaryPage";
 import WeeklyPage from "./pages/WeeklyPage";
@@ -22,6 +24,7 @@ import { useThemeStore } from "./theme/useTheme";
 
 const NAV = [
   { to: "/", label: "今日", icon: CalendarCheck },
+  { to: "/plans", label: "计划", icon: ListTodo },
   { to: "/review", label: "复习", icon: Layers },
   { to: "/diary", label: "日记", icon: NotebookPen },
   { to: "/weekly", label: "周报", icon: CalendarRange },
@@ -62,6 +65,7 @@ export default function App() {
         <main className="app-main">
           <Routes>
             <Route path="/" element={<TodayPage />} />
+            <Route path="/plans" element={<PlansPage />} />
             <Route path="/review" element={<ReviewPage />} />
             <Route path="/diary" element={<DiaryPage />} />
             <Route path="/weekly" element={<WeeklyPage />} />

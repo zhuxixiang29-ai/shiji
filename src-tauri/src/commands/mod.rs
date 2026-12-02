@@ -3,6 +3,7 @@ pub mod backup;
 pub mod diary;
 pub mod import;
 pub mod path;
+pub mod plan;
 pub mod review;
 pub mod settings;
 pub mod skill;
