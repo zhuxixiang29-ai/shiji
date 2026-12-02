@@ -1,3 +1,5 @@
+pub mod ai;
+pub mod backup;
 pub mod diary;
 pub mod import;
 pub mod path;
@@ -8,4 +10,5 @@ pub mod study;
 pub mod today;
 pub mod vault;
 pub mod vault_sync;
+pub mod vault_watch;
 pub mod weekly;

@@ -49,7 +49,9 @@ fn row_to_skill(r: &rusqlite::Row) -> rusqlite::Result<Skill> {
 pub fn skill_tree(db: State<Db>) -> CmdResult<Vec<Skill>> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let mut stmt = conn.prepare(
-        "SELECT id, name, parent_id, level, radar_group FROM Skill ORDER BY parent_id IS NOT NULL, parent_id, id",
+        "SELECT id, name, parent_id, level, radar_group FROM Skill
+         WHERE deleted_at IS NULL
+         ORDER BY parent_id IS NOT NULL, parent_id, id",
     )?;
     let rows = stmt.query_map([], row_to_skill)?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -106,7 +108,13 @@ pub fn skill_update(db: State<Db>, input: SkillUpdate) -> CmdResult<()> {
 #[tauri::command]
 pub fn skill_delete(db: State<Db>, id: i64) -> CmdResult<()> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    conn.execute("DELETE FROM Skill WHERE id = ?1", params![id])?;
+    let changed = conn.execute(
+        "UPDATE Skill SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+        params![id, crate::db::now_iso()],
+    )?;
+    if changed == 0 {
+        return Err(AppError("找不到这个技能".into()));
+    }
     Ok(())
 }
 
@@ -116,7 +124,7 @@ pub fn skill_radar(db: State<Db>) -> CmdResult<Vec<RadarAxis>> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let mut stmt = conn.prepare(
         "SELECT radar_group, AVG(level) FROM Skill
-         WHERE radar_group IS NOT NULL AND radar_group != ''
+         WHERE radar_group IS NOT NULL AND radar_group != '' AND deleted_at IS NULL
          GROUP BY radar_group ORDER BY radar_group",
     )?;
     let rows = stmt.query_map([], |r| {

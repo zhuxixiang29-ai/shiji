@@ -30,6 +30,12 @@ pub fn vault_pick(app: AppHandle, db: State<Db>) -> CmdResult<VaultStatus> {
             vault::save_vault_path(&db, &path)?;
             // 更换路径后自动重扫；NoteLink 按 rel_path 匹配，不丢旧关联
             let _ = scanner::scan(&db, &pb, Some(&app));
+            // 监听跟随新目录（原本没监听就不擅自打开）
+            if crate::commands::vault_watch::status().watching {
+                if let Err(e) = crate::commands::vault_watch::start(&app, db.inner()) {
+                    eprintln!("切换目录后重启监听失败：{e}");
+                }
+            }
             Ok(VaultStatus::Connected { path })
         }
         None => Ok(vault::current_status(&db)), // 用户取消：保持原状态
@@ -41,6 +47,36 @@ pub fn vault_pick(app: AppHandle, db: State<Db>) -> CmdResult<VaultStatus> {
 pub fn vault_scan(app: AppHandle, db: State<Db>) -> CmdResult<usize> {
     let vault = vault::vault_path_from_settings(&db)?;
     scanner::scan(&db, &vault, Some(&app))
+}
+
+#[derive(Debug, Serialize)]
+pub struct RescanOutcome {
+    pub scanned: usize,
+    pub links: i64,
+    pub watching: bool,
+    pub path: String,
+}
+
+/// 重扫：全量扫描 + 关联数量统计；若正在监听则把监听切到当前目录。
+#[tauri::command]
+pub fn vault_rescan(app: AppHandle, db: State<Db>) -> CmdResult<RescanOutcome> {
+    let vault = vault::vault_path_from_settings(&db)?;
+    let scanned = scanner::scan(&db, &vault, Some(&app))?;
+    let links: i64 = {
+        let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+        conn.query_row("SELECT COUNT(*) FROM NoteLink", [], |r| r.get(0))?
+    };
+    let was_watching = crate::commands::vault_watch::status().watching;
+    if was_watching {
+        // 目录可能已更换：重启监听以跟随新根路径
+        crate::commands::vault_watch::start(&app, db.inner())?;
+    }
+    Ok(RescanOutcome {
+        scanned,
+        links,
+        watching: crate::commands::vault_watch::status().watching,
+        path: vault.to_string_lossy().to_string(),
+    })
 }
 
 #[derive(Debug, Serialize)]

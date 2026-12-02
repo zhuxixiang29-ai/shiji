@@ -32,8 +32,25 @@ impl From<std::io::Error> for AppError {
 
 pub type CmdResult<T> = Result<T, AppError>;
 
+/// 数据库里的全部业务表，按父子顺序排列（父在前），备份/导出/恢复共用。
+/// `Setting` 放在最后：恢复时先清业务数据，再覆盖配置。
+pub const TABLES: &[&str] = &[
+    "Skill",
+    "Path",
+    "Milestone",
+    "ReviewCard",
+    "ReviewLog",
+    "StudySession",
+    "NoteLink",
+    "ImportRecord",
+    "Diary",
+    "WeeklyReport",
+    "Setting",
+];
+
 /// SQLite 连接句柄（单用户本地应用，Mutex 串行化即可）。
-pub struct Db(pub Mutex<Connection>);
+/// 第二个字段是数据目录，备份与导出需要它；.0 仍然是连接，保持既有调用不变。
+pub struct Db(pub Mutex<Connection>, pub PathBuf);
 
 impl Db {
     pub fn open(app_data_dir: PathBuf) -> CmdResult<Self> {
@@ -41,9 +58,22 @@ impl Db {
         let conn = Connection::open(app_data_dir.join("shiji.db"))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        let db = Db(Mutex::new(conn));
+        let db = Db(Mutex::new(conn), app_data_dir);
         db.migrate()?;
         Ok(db)
+    }
+
+    pub fn data_dir(&self) -> &std::path::Path {
+        &self.1
+    }
+
+    pub fn backup_dir(&self) -> PathBuf {
+        self.1.join("backups")
+    }
+
+    pub fn user_version(&self) -> CmdResult<i64> {
+        let conn = self.0.lock().map_err(|e| AppError(e.to_string()))?;
+        Ok(conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
     }
 
     /// 迁移 runner：按 user_version 顺序应用 migrations/000N_*.sql，每个迁移一个事务。
@@ -55,6 +85,7 @@ impl Db {
             include_str!("../../migrations/0001_init.sql"),
             include_str!("../../migrations/0002_diary_weekly.sql"),
             include_str!("../../migrations/0003_diary_entries.sql"),
+            include_str!("../../migrations/0004_data_safety_review.sql"),
         ];
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = (i + 1) as i64;

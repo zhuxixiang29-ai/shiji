@@ -127,7 +127,8 @@ pub fn collect_weekly_data(db: &Db, week_start: &str) -> CmdResult<WeeklyData> {
     let mut milestone_stmt = conn.prepare(
         "SELECT m.id, m.title, p.title, m.done_at FROM Milestone m
          JOIN Path p ON p.id = m.path_id
-         WHERE m.done = 1 AND m.done_at >= ?1 AND m.done_at <= ?2
+         WHERE m.done = 1 AND m.deleted_at IS NULL AND p.deleted_at IS NULL
+           AND m.done_at >= ?1 AND m.done_at <= ?2
          ORDER BY m.done_at, m.id",
     )?;
     let completed_milestones = milestone_stmt
@@ -161,7 +162,7 @@ fn query_report(conn: &rusqlite::Connection, week_start: &str) -> CmdResult<Opti
     let mut stmt = conn.prepare(
         "SELECT week_start, week_end, completed, highlights, issues, next_plan,
                 source_snapshot, generated_at, updated_at
-         FROM WeeklyReport WHERE week_start = ?1",
+         FROM WeeklyReport WHERE week_start = ?1 AND deleted_at IS NULL",
     )?;
     let mut rows = stmt.query(params![week_start])?;
     match rows.next()? {
@@ -187,7 +188,8 @@ fn pending_milestones(
 ) -> CmdResult<Vec<PendingMilestoneRow>> {
     let mut sql = String::from(
         "SELECT m.id, m.title, p.title, m.due_date FROM Milestone m
-         JOIN Path p ON p.id = m.path_id WHERE m.done = 0",
+         JOIN Path p ON p.id = m.path_id
+         WHERE m.done = 0 AND m.deleted_at IS NULL AND p.deleted_at IS NULL",
     );
     let mut values: Vec<Value> = Vec::new();
     if let Some(b) = due_before {
@@ -358,7 +360,8 @@ fn write_report(
                issues = excluded.issues,
                next_plan = excluded.next_plan,
                source_snapshot = excluded.source_snapshot,
-               updated_at = excluded.updated_at",
+               updated_at = excluded.updated_at,
+               deleted_at = NULL",
             params![
                 week_start,
                 week_end,
@@ -445,7 +448,8 @@ fn save_report_sections(
                highlights = excluded.highlights,
                issues = excluded.issues,
                next_plan = excluded.next_plan,
-               updated_at = excluded.updated_at",
+               updated_at = excluded.updated_at,
+               deleted_at = NULL",
             params![key, end, completed, highlights, issues, next_plan, now],
         )?;
     }
@@ -476,7 +480,7 @@ fn query_all_reports(conn: &rusqlite::Connection) -> CmdResult<Vec<WeeklyReport>
     let mut stmt = conn.prepare(
         "SELECT week_start, week_end, completed, highlights, issues, next_plan,
                 source_snapshot, generated_at, updated_at
-         FROM WeeklyReport ORDER BY week_start DESC",
+         FROM WeeklyReport WHERE deleted_at IS NULL ORDER BY week_start DESC",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(WeeklyReport {

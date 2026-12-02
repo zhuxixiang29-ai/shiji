@@ -96,9 +96,16 @@ pub fn update_diary(db: &Db, id: i64, content: &str, tags: Vec<String>) -> CmdRe
     query_by_id(&conn, id)?.ok_or_else(|| AppError("日记保存后未能读回".into()))
 }
 
+/// 软删除：进回收站，可在设置页恢复。
 pub fn delete_diary(db: &Db, id: i64) -> CmdResult<()> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    conn.execute("DELETE FROM Diary WHERE id = ?1", params![id])?;
+    let changed = conn.execute(
+        "UPDATE Diary SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+        params![id, now_iso()],
+    )?;
+    if changed == 0 {
+        return Err(AppError("找不到这条日记".into()));
+    }
     Ok(())
 }
 
@@ -110,7 +117,7 @@ pub fn list_diaries(
     keyword: Option<String>,
 ) -> CmdResult<Vec<Diary>> {
     let mut sql = String::from(
-        "SELECT id, date, content, tags, created_at, updated_at FROM Diary WHERE 1 = 1",
+        "SELECT id, date, content, tags, created_at, updated_at FROM Diary WHERE deleted_at IS NULL",
     );
     let mut values: Vec<Value> = Vec::new();
 

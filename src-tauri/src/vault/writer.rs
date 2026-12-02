@@ -38,6 +38,19 @@ pub fn check_conflict(db: &Db, vault: &Path, rel: &str) -> CmdResult<Option<Stri
     }
 }
 
+/// frontmatter 字段契约 v1：逻辑名 → pg_ 命名空间。
+/// 旧键（skill / path / level）在文件里已存在时一并更新，保留一轮兼容。
+fn contract_key(key: &str) -> &str {
+    match key {
+        "id" => "pg_id",
+        "skill" => "pg_skill",
+        "path" => "pg_path",
+        "level" => "pg_level",
+        "updated_at" => "pg_updated_at",
+        other => other,
+    }
+}
+
 /// 写入 frontmatter 字段（fields 中的键值写入 pg 命名空间层），自动维护 updated_at。
 /// force=false 时先做冲突检查。
 pub fn write_fields(
@@ -59,11 +72,27 @@ pub fn write_fields(
         String::new()
     };
     let mut doc = FrontmatterDoc::parse(&original);
+    doc.set("pg_schema", Some("1"));
     for (k, v) in fields {
-        doc.set(k, Some(v));
+        let mapped = contract_key(k);
+        doc.set(mapped, Some(v));
+        if mapped != k.as_str() && doc.get(k).is_some() {
+            doc.set(k, Some(v));
+        }
     }
-    doc.set("updated_at", Some(&now_iso()));
+    let now = now_iso();
+    doc.set("pg_updated_at", Some(&now));
+    if doc.get("updated_at").is_some() {
+        doc.set("updated_at", Some(&now));
+    }
     let new_text = doc.serialize();
+
+    // 写回期间挂起自身监听，避免写一次同步一次
+    super::super::commands::vault_watch::ignore_paths(&[
+        full.clone(),
+        full.with_extension("md.tmp"),
+        full.with_extension("md.bak"),
+    ]);
 
     // .bak 备份（仅当原文件存在且有内容）
     if !original.is_empty() {

@@ -22,7 +22,23 @@ pub fn run() {
                     .map_err(|e| format!("无法定位应用数据目录: {e}"))?,
             };
             let db = Db::open(dir).map_err(|e| e.0)?;
+            // 启动即清过期回收站、每日首次启动自动备份；都失败不影响启动
+            commands::backup::purge_expired_on_start(&db);
+            if let Err(e) = commands::backup::daily_backup_if_needed(&db) {
+                eprintln!("自动备份失败：{e}");
+            }
             app.manage(db);
+            app.manage(commands::vault_watch::VaultWatcher::default());
+            // 已配置笔记目录就直接开始监听；失败只记日志，不影响使用
+            {
+                use tauri::Manager;
+                let handle = app.handle().clone();
+                if let Some(db) = app.try_state::<Db>() {
+                    if let Err(e) = commands::vault_watch::start(&handle, &db) {
+                        eprintln!("笔记目录监听未启动：{e}");
+                    }
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -45,8 +61,32 @@ pub fn run() {
             commands::path::path_next_actions,
             commands::review::review_due_list,
             commands::review::review_card_create,
+            commands::review::review_card_update,
+            commands::review::review_card_suspend,
+            commands::review::review_card_delete,
+            commands::review::review_card_list,
+            commands::review::review_queue,
             commands::review::review_grade,
+            commands::review::review_undo,
             commands::review::review_stats,
+            commands::ai::ai_config_get,
+            commands::ai::ai_config_save,
+            commands::ai::ai_set_key,
+            commands::ai::ai_clear_key,
+            commands::ai::ai_test_key,
+            commands::ai::ai_summarize,
+            commands::ai::ai_quiz,
+            commands::ai::ai_ask,
+            commands::ai::ai_cancel,
+            commands::backup::backup_create,
+            commands::backup::backup_list,
+            commands::backup::backup_restore,
+            commands::backup::export_all,
+            commands::backup::import_inspect,
+            commands::backup::import_all,
+            commands::backup::trash_list,
+            commands::backup::trash_restore,
+            commands::backup::trash_purge,
             commands::study::session_add,
             commands::study::session_stats,
             commands::today::today_summary,
@@ -66,10 +106,14 @@ pub fn run() {
             commands::vault::vault_status,
             commands::vault::vault_pick,
             commands::vault::vault_scan,
+            commands::vault::vault_rescan,
             commands::vault::note_links,
             commands::vault::vault_write,
             commands::vault::vault_resolve_conflict,
             commands::vault_sync::vault_sync_skill_level,
+            commands::vault_watch::vault_watch_start,
+            commands::vault_watch::vault_watch_stop,
+            commands::vault_watch::vault_watch_status,
         ])
         .run(tauri::generate_context!())
         .expect("启动拾级失败");

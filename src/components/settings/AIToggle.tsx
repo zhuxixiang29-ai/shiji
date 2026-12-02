@@ -1,128 +1,194 @@
 import { useEffect, useState } from "react";
 import { Button } from "../ui/Button";
-import { setSetting } from "../../lib/ipc";
-import { loadAIConfig, askAI, AIError } from "../../lib/ai";
+import {
+  AiConfig,
+  clearAiKey,
+  loadAiConfig,
+  saveAiConfig,
+  setAiKey,
+  testAiKey,
+} from "../../lib/ai";
 
 /**
- * AI 增强开关：默认关闭，关闭时零网络请求。
- * API Key 只存本地 SQLite，不明文外发。
+ * AI 增强配置：默认关闭，关闭时零网络请求。
+ * Key 写进钥匙串，界面只显示「已保存 / 未保存」，不回显明文。
  */
 export function AIToggle() {
-  const [enabled, setEnabled] = useState(false);
-  const [apiKey, setApiKey] = useState("");
+  const [cfg, setCfg] = useState<AiConfig | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
-  const [showKey, setShowKey] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<string | null>(null);
+  const [keyDraft, setKeyDraft] = useState("");
+  const [privacy, setPrivacy] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const apply = (next: AiConfig) => {
+    setCfg(next);
+    setBaseUrl(next.base_url);
+    setModel(next.model);
+    setPrivacy(next.privacy_accepted);
+  };
 
   useEffect(() => {
-    loadAIConfig().then((c) => {
-      setEnabled(c.enabled);
-      setApiKey(c.apiKey);
-      setBaseUrl(c.baseUrl);
-      setModel(c.model);
-    });
+    loadAiConfig()
+      .then(apply)
+      .catch((e) => setMessage({ ok: false, text: String(e) }));
   }, []);
 
-  const toggle = async () => {
-    const next = !enabled;
-    setEnabled(next);
-    await setSetting("ai_enabled", String(next));
-    setTestResult(null);
-  };
-
-  const saveKey = async () => {
-    await setSetting("ai_api_key", apiKey.trim());
-    await setSetting("ai_base_url", baseUrl.trim());
-    await setSetting("ai_model", model.trim());
-    setTestResult("已保存到本机");
-  };
-
-  const test = async () => {
-    setTesting(true);
-    setTestResult(null);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setMessage(null);
     try {
-      const reply = await askAI("回复两个字：可用");
-      setTestResult(`连接正常：${reply.slice(0, 20)}`);
+      await fn();
     } catch (e) {
-      const err = e as AIError;
-      setTestResult(err.message ?? String(e));
+      setMessage({ ok: false, text: String(e) });
     } finally {
-      setTesting(false);
+      setBusy(false);
     }
   };
 
+  const toggle = () =>
+    run(async () => {
+      if (!cfg) return;
+      const next = await saveAiConfig({
+        enabled: !cfg.enabled,
+        baseUrl,
+        model,
+        privacyAccepted: privacy,
+      });
+      apply(next);
+      setMessage({ ok: true, text: next.enabled ? "已开启 AI 增强" : "已关闭，不会发起任何请求" });
+    });
+
+  const saveConfig = () =>
+    run(async () => {
+      if (!cfg) return;
+      const next = await saveAiConfig({
+        enabled: cfg.enabled,
+        baseUrl,
+        model,
+        privacyAccepted: privacy,
+      });
+      apply(next);
+      setMessage({ ok: true, text: "配置已保存" });
+    });
+
+  const saveKey = () =>
+    run(async () => {
+      if (!cfg) return;
+      const next = await setAiKey(keyDraft);
+      apply(next);
+      setKeyDraft("");
+      setMessage({ ok: true, text: "Key 已写入钥匙串" });
+    });
+
+  const removeKey = () =>
+    run(async () => {
+      if (!cfg) return;
+      const next = await clearAiKey();
+      apply(next);
+      setMessage({ ok: true, text: "已从钥匙串删除 Key" });
+    });
+
+  const test = () =>
+    run(async () => {
+      const ms = await testAiKey();
+      setMessage({ ok: true, text: `连接正常（${ms} ms）` });
+    });
+
+  if (!cfg) {
+    return (
+      <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+        正在读取 AI 配置…
+      </p>
+    );
+  }
+
   return (
     <div className="section-stack">
-      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
         <button
           role="switch"
-          aria-checked={enabled}
+          aria-checked={cfg.enabled}
           aria-label="AI 增强开关"
           onClick={toggle}
-          className={enabled ? "btn btn-primary" : "btn"}
+          disabled={busy}
+          className={cfg.enabled ? "btn btn-primary" : "btn"}
         >
-          {enabled ? "已开启" : "已关闭"}
+          {cfg.enabled ? "已开启" : "已关闭"}
         </button>
         <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
           关闭时所有核心功能断网可用，且不产生任何网络请求
         </span>
       </div>
 
-      {enabled && (
-        <>
-          <label>
-            <div style={{ marginBottom: "var(--space-1)" }}>API Key（仅存本机）</div>
-            <div style={{ display: "flex", gap: "var(--space-2)" }}>
-              <input
-                className="input"
-                type={showKey ? "text" : "password"}
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="sk-..."
-                autoComplete="off"
-              />
-              <Button variant="ghost" onClick={() => setShowKey((v) => !v)}>
-                {showKey ? "隐藏 Key" : "显示 Key"}
-              </Button>
-            </div>
-          </label>
-          <label>
-            <div style={{ marginBottom: "var(--space-1)" }}>接口地址</div>
-            <input
-              className="input"
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://api.openai.com/v1"
-            />
-          </label>
-          <label>
-            <div style={{ marginBottom: "var(--space-1)" }}>模型</div>
-            <input
-              className="input"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder="gpt-4o-mini"
-            />
-          </label>
-          <div style={{ display: "flex", gap: "var(--space-2)" }}>
-            <Button variant="primary" onClick={saveKey}>
-              保存 AI 配置
+      <label>
+        <div style={{ marginBottom: "var(--space-1)" }}>API Key</div>
+        <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+          <input
+            className="input"
+            type="password"
+            value={keyDraft}
+            onChange={(e) => setKeyDraft(e.target.value)}
+            placeholder={cfg.has_key ? "已保存，留空则不改动" : "sk-..."}
+            autoComplete="off"
+          />
+          <Button variant="primary" onClick={saveKey} disabled={busy || !keyDraft.trim()}>
+            保存 Key
+          </Button>
+          {cfg.has_key && (
+            <Button variant="ghost" onClick={removeKey} disabled={busy}>
+              删除 Key
             </Button>
-            <Button onClick={test} disabled={testing}>
-              测试连接
-            </Button>
-          </div>
-          <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            隐私提示：开启后，你提交的文本会发送到上述接口地址。Key 保存在本机数据库，不会写入日志或上传到其他服务。
-          </p>
-        </>
-      )}
-      {testResult && (
-        <p className={testResult.startsWith("连接正常") || testResult === "已保存到本机" ? "text-success" : "text-danger"}>
-          {testResult}
+          )}
+        </div>
+        <p className="muted" style={{ marginTop: "var(--space-1)", fontSize: "var(--font-size-sm)" }}>
+          存在 macOS 钥匙串，数据库只留引用；导出与日志都不包含 Key
         </p>
+      </label>
+
+      <label>
+        <div style={{ marginBottom: "var(--space-1)" }}>接口地址</div>
+        <input
+          className="input"
+          value={baseUrl}
+          onChange={(e) => setBaseUrl(e.target.value)}
+          placeholder="https://api.deepseek.com"
+        />
+      </label>
+
+      <label>
+        <div style={{ marginBottom: "var(--space-1)" }}>模型</div>
+        <input
+          className="input"
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+          placeholder="deepseek-chat"
+        />
+      </label>
+
+      <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+        <input
+          type="checkbox"
+          checked={privacy}
+          onChange={(e) => setPrivacy(e.target.checked)}
+        />
+        <span style={{ fontSize: "var(--font-size-sm)" }}>
+          我了解：开启后提交的文本会发送到上面的接口地址，本地不保存请求内容
+        </span>
+      </label>
+
+      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+        <Button onClick={saveConfig} disabled={busy}>
+          保存 AI 配置
+        </Button>
+        <Button onClick={test} disabled={busy || !cfg.has_key}>
+          测试连接
+        </Button>
+      </div>
+
+      {message && (
+        <p className={message.ok ? "text-success" : "text-danger"}>{message.text}</p>
       )}
     </div>
   );

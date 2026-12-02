@@ -55,8 +55,7 @@ pub fn scan(db: &Db, vault: &std::path::Path, app: Option<&AppHandle>) -> CmdRes
 }
 
 /// 依据 frontmatter 内容建立/更新 NoteLink。
-/// 实体类型推断：有 skill 字段 → skill；有 path 字段 → path；否则为 note。
-/// 实体 id 优先取 pg_id，否则退而解析 skill/path 字段中的数字 id。
+/// 字段契约 v1：优先 pg_skill / pg_path，回退旧键 skill / path；实体 id 优先 pg_id。
 fn upsert_note_link(
     db: &Db,
     rel: &str,
@@ -64,9 +63,11 @@ fn upsert_note_link(
     doc: &FrontmatterDoc,
 ) -> CmdResult<()> {
     let pg_id = doc.get("pg_id").map(|v| parse_id(&v));
-    let (entity_type, entity_id): (String, i64) = if let Some(v) = doc.get("skill") {
+    let skill = doc.get("pg_skill").or_else(|| doc.get("skill"));
+    let path = doc.get("pg_path").or_else(|| doc.get("path"));
+    let (entity_type, entity_id): (String, i64) = if let Some(v) = skill {
         ("skill".into(), pg_id.filter(|n| *n > 0).unwrap_or_else(|| parse_id(&v)))
-    } else if let Some(v) = doc.get("path") {
+    } else if let Some(v) = path {
         ("path".into(), pg_id.filter(|n| *n > 0).unwrap_or_else(|| parse_id(&v)))
     } else if let Some(id) = pg_id {
         ("note".into(), id)

@@ -13,24 +13,33 @@ npm run tauri dev
 
 首次运行需 Rust 工具链（`~/.cargo/env` 已写进 `~/.zshrc`）。
 
-打包：
+打包与发布：
 
 ```bash
-npm run tauri build
+npm run release            # 用当前版本打包
+npm run release -- 0.2.0   # 同步三处版本号后打包
 # 产物：
 #   src-tauri/target/release/bundle/macos/拾级.app
-#   src-tauri/target/release/bundle/dmg/拾级_0.1.0_aarch64.dmg
+#   src-tauri/target/release/bundle/dmg/拾级_<version>_aarch64.dmg
 ```
 
-`tauri` 脚本经 `scripts/tauri-cli.mjs` 转发；macOS 下 `build` 成功后用 `hdiutil` 直接生成 DMG，避开 Tauri 内置 create-dmg 脚本在本机的 grep 兼容问题。单独重生成 DMG 可运行 `npm run build:dmg`。
+`scripts/release.mjs` 会把版本号同步到 `package.json` / `tauri.conf.json` / `Cargo.toml`，再调 `tauri build`；`tauri` 脚本经 `scripts/tauri-cli.mjs` 转发，macOS 下 `build` 成功后用 `hdiutil` 直接生成 DMG，避开 Tauri 内置 create-dmg 脚本在本机的 grep 兼容问题。单独重生成 DMG 可运行 `npm run build:dmg`。
+
+安装包未签名、未公证：首次打开右键 →「打开」；覆盖安装不删数据。
 
 ## 自检
+
+```bash
+npm run verify          # 构建 + 两个 lint + cargo test 一次跑完
+```
+
+单项：
 
 ```bash
 npm run build:theme     # theme.json → src/styles/tokens.css
 npm run lint:tokens     # 扫描组件内联硬编码色值/字号/圆角
 npm run lint:copy       # 按钮文案「动词+宾语」审阅
-cd src-tauri && cargo test   # SM-2、frontmatter、导入事务、日记/周报
+cd src-tauri && cargo test   # SM-2、frontmatter、导入事务、日记/周报、备份恢复、复习、双同步
 ```
 
 ## 结构
@@ -39,12 +48,18 @@ cd src-tauri && cargo test   # SM-2、frontmatter、导入事务、日记/周报
 theme.json              视觉唯一真源（riso 三态主题），改这里不改组件
 scripts/build-theme.mjs 生成 tokens.css
 src/lib/ipc.ts          前后端唯一调用入口（类型安全封装）
-src/lib/ai.ts           AI 增强层，默认关闭，关闭时零网络请求
+src/lib/ai.ts           AI 增强层，默认关闭；请求走 Rust，key 在钥匙串
 src/lib/date.ts         本地日期与「周一至周日」周计算
+src/pages/TodayPage.tsx 首页：下一件事、今日复习、今日摘要
+src/pages/ReviewPage.tsx 复习中心：队列、建卡、暂停、撤销
 src/pages/DiaryPage.tsx 日记编辑（一天多条、学习/工作/生活分区、自动保存）
-src/pages/WeeklyPage.tsx 周数据罗列、四段式初稿、上一周对比
+src/pages/WeeklyPage.tsx 周数据罗列、四段式初稿、上一周对比、AI 辅助
 src/pages/HistoryPage.tsx 日记/周报历史与搜索
 src-tauri/migrations/   SQLite 迁移（PRAGMA user_version 版本化）
+src-tauri/src/commands/backup.rs  每日备份、恢复、JSON 导出导入、回收站
+src-tauri/src/commands/review.rs  复习卡 CRUD、队列、评分与撤销
+src-tauri/src/commands/vault_watch.rs  vault 文件监听（防抖 + 忽略表）
+src-tauri/src/commands/ai.rs      DeepSeek/OpenAI 兼容流式补全与取消
 src-tauri/src/commands/diary.rs  日记读写与列表
 src-tauri/src/commands/weekly.rs 周数据汇总与周报生成/保存/列表
 src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
@@ -53,9 +68,11 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 ## 数据位置
 
 - SQLite：应用数据目录 `shiji.db`（macOS: `~/Library/Application Support/cn.shiji.app/`）
-- 笔记正文：你自己的 Obsidian vault，由设置页选择目录
-- API Key：仅存本机 SQLite `Setting` 表
-- 日记与周报：仅存本机 `shiji.db` 的 `Diary` / `WeeklyReport` 表，不对外分享、不接大模型
+- 自动备份：同目录 `backups/`，每天首次启动生成一份，保留最近 30 份
+- 回收站：软删除的路径/里程碑/技能/卡片/日记/周报，保留 30 天
+- 笔记正文：你自己的 Obsidian vault，由设置页选择目录；平台只存相对路径与 hash
+- API Key：macOS 钥匙串（`cn.shiji.app` / `ai_api_key`），SQLite 只存引用；导出与日志都不含 Key
+- 日记与周报：仅存本机 `shiji.db` 的 `Diary` / `WeeklyReport` 表，不对外分享
 
 ## 设计约束
 

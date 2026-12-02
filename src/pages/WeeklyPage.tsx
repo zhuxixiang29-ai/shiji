@@ -6,6 +6,7 @@ import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
+import { AiInsightCard } from "../components/weekly/AiInsightCard";
 import { mondayOf, prettyDate, prettyWeek, shiftDate, toDateString } from "../lib/date";
 import {
   ReportSections,
@@ -263,6 +264,8 @@ export default function WeeklyPage() {
               ))}
             </div>
           </Card>
+
+          {data && <AiInsightCard data={data} minutes={totalMinutes} />}
 
           <Card>
             <div className="page-header">

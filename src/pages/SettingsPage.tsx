@@ -5,12 +5,15 @@ import { ThemeSwitcher } from "../components/settings/ThemeSwitcher";
 import { VaultPicker } from "../components/settings/VaultPicker";
 import { ConnectionStatus } from "../components/settings/ConnectionStatus";
 import { ImportPanel } from "../components/settings/ImportPanel";
+import { BackupPanel } from "../components/settings/BackupPanel";
+import { TrashPanel } from "../components/settings/TrashPanel";
 import { NoteLinkList } from "../components/settings/NoteLinkList";
+import { VaultWatchPanel } from "../components/settings/VaultWatchPanel";
 import { AIToggle } from "../components/settings/AIToggle";
 import { NotificationPermissionButton } from "../components/settings/NotificationPermissionButton";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
-import { vaultScan, vaultStatus, VaultStatus } from "../lib/ipc";
+import { vaultRescan, vaultStatus, VaultStatus } from "../lib/ipc";
 
 /**
  * 设置页：主题 → Obsidian 连接 → 文件导入 → AI 开关 → 通知权限。
@@ -40,8 +43,8 @@ export default function SettingsPage() {
       s.state === "connected" ? { state: "scanning", path: s.path } : s
     );
     try {
-      const n = await vaultScan();
-      setScanResult(`已扫描 ${n} 篇笔记`);
+      const r = await vaultRescan();
+      setScanResult(`已扫描 ${r.scanned} 篇笔记 · 关联 ${r.links} 条`);
       setStatus(await vaultStatus());
     } catch (e) {
       setStatus({ state: "error", path: null, message: String(e) });
@@ -104,6 +107,15 @@ export default function SettingsPage() {
 
       <Card>
         <div className="page-header">
+          <h3>双向同步</h3>
+        </div>
+        <div style={{ marginTop: "var(--space-2)" }}>
+          <VaultWatchPanel />
+        </div>
+      </Card>
+
+      <Card>
+        <div className="page-header">
           <h3>笔记关联</h3>
           <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
             仅保存相对路径与 hash，不保存正文
@@ -111,6 +123,26 @@ export default function SettingsPage() {
         </div>
         <div style={{ marginTop: "var(--space-3)" }}>
           <NoteLinkList />
+        </div>
+      </Card>
+
+      <Card>
+        <h3>备份与恢复</h3>
+        <p className="muted" style={{ marginTop: "var(--space-1)", fontSize: "var(--font-size-sm)" }}>
+          每天首次启动自动备份，保留最近 30 份；导出文件不含任何 API key
+        </p>
+        <div style={{ marginTop: "var(--space-3)" }}>
+          <BackupPanel />
+        </div>
+      </Card>
+
+      <Card>
+        <h3>回收站</h3>
+        <p className="muted" style={{ marginTop: "var(--space-1)", fontSize: "var(--font-size-sm)" }}>
+          删除的路径、里程碑、技能、卡片、日记与周报都先放这里，30 天内可恢复
+        </p>
+        <div style={{ marginTop: "var(--space-3)" }}>
+          <TrashPanel />
         </div>
       </Card>
 

@@ -15,7 +15,8 @@ pub fn today_summary(db: State<Db>) -> CmdResult<TodaySummary> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let today_str = today();
     let due_review_count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM ReviewCard WHERE due_date <= ?1",
+        "SELECT COUNT(*) FROM ReviewCard
+         WHERE due_date <= ?1 AND deleted_at IS NULL AND suspended = 0",
         [&today_str],
         |r| r.get(0),
     )?;

@@ -1,87 +1,99 @@
 /**
  * AI 增强层：默认关闭。关闭状态下本模块不发起任何网络请求。
- * key 只存本地 SQLite Setting 表，不写入日志、不随任何状态外发。
+ *
+ * key 存在 macOS 钥匙串（service=cn.shiji.app），SQLite 只记 `ai_key_ref`；
+ * 请求全部走 Rust 侧，前端只收 `ai://token` 事件，key 从不出现在渲染进程。
  */
-import { getSetting } from "./ipc";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
-export interface AIConfig {
+export interface AiConfig {
   enabled: boolean;
-  apiKey: string;
+  base_url: string;
+  model: string;
+  has_key: boolean;
+  privacy_accepted: boolean;
+}
+
+export interface AiText {
+  text: string;
+  truncated: boolean;
+}
+
+export const loadAiConfig = () => invoke<AiConfig>("ai_config_get");
+
+export const saveAiConfig = (c: {
+  enabled: boolean;
   baseUrl: string;
   model: string;
-}
+  privacyAccepted: boolean;
+}) =>
+  invoke<AiConfig>("ai_config_save", {
+    enabled: c.enabled,
+    baseUrl: c.baseUrl,
+    model: c.model,
+    privacyAccepted: c.privacyAccepted,
+  });
 
-const DEFAULT_BASE = "https://api.openai.com/v1";
-const DEFAULT_MODEL = "gpt-4o-mini";
+export const setAiKey = (key: string) => invoke<AiConfig>("ai_set_key", { key });
+export const clearAiKey = () => invoke<AiConfig>("ai_clear_key");
+/** 返回往返毫秒数；失败抛错（401 / 429 / 网络不可达都有明确文案）。 */
+export const testAiKey = () => invoke<number>("ai_test_key");
+export const aiCancel = (requestId: number) => invoke<void>("ai_cancel", { requestId });
 
-export async function loadAIConfig(): Promise<AIConfig> {
-  const [enabled, apiKey, baseUrl, model] = await Promise.all([
-    getSetting("ai_enabled"),
-    getSetting("ai_api_key"),
-    getSetting("ai_base_url"),
-    getSetting("ai_model"),
-  ]);
-  return {
-    enabled: enabled === "true",
-    apiKey: apiKey ?? "",
-    baseUrl: baseUrl || DEFAULT_BASE,
-    model: model || DEFAULT_MODEL,
-  };
-}
+let seq = 0;
 
-export class AIError extends Error {
-  constructor(
-    message: string,
-    public kind: "disabled" | "no-key" | "auth" | "network" | "api"
-  ) {
-    super(message);
-  }
-}
+export type AiKind = "summarize" | "quiz" | "ask";
 
-/** 发一条对话补全请求。未开启 / 无 key 时抛错，绝不发请求。 */
-export async function askAI(prompt: string): Promise<string> {
-  const cfg = await loadAIConfig();
-  if (!cfg.enabled) {
-    throw new AIError("AI 增强未开启", "disabled");
-  }
-  if (!cfg.apiKey) {
-    throw new AIError("尚未填写 API Key", "no-key");
-  }
-  let res: Response;
-  try {
-    res = await fetch(`${cfg.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${cfg.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: cfg.model,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.4,
-      }),
-    });
-  } catch {
-    throw new AIError("网络不可达，AI 功能暂不可用", "network");
-  }
-  if (res.status === 401 || res.status === 403) {
-    throw new AIError("API Key 无效或无权限", "auth");
-  }
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new AIError(`请求失败（${res.status}）${text.slice(0, 120)}`, "api");
-  }
-  const data = await res.json();
-  const content: string | undefined = data?.choices?.[0]?.message?.content;
-  if (!content) throw new AIError("返回内容为空", "api");
-  return content;
-}
-
-/** 三个固定用途的提示词，避免随手拼装导致风格漂移。 */
-export const prompts = {
-  summarize: (ctx: string) =>
-    `下面是我的学习待办与复习记录。请用不超过 120 字总结重点，指出最该先做的一件事。不要客套话。\n\n${ctx}`,
-  quiz: (title: string) =>
-    `针对「${title}」出 3 道自测题，难度递进，只给题目不给答案，用 Markdown 列表。`,
-  ask: (q: string) => `${q}\n\n请直接回答，控制在 200 字内，不确定的地方明确说不确定。`,
+const COMMAND: Record<AiKind, string> = {
+  summarize: "ai_summarize",
+  quiz: "ai_quiz",
+  ask: "ai_ask",
 };
+
+/**
+ * 发起一次流式请求：token 逐段回调，返回完整文本。
+ * 出错时抛错，调用方负责保留草稿。
+ */
+export async function aiStream(
+  kind: AiKind,
+  args: { text?: string; question?: string; context?: string },
+  onToken: (chunk: string) => void,
+  onId?: (requestId: number) => void
+): Promise<AiText> {
+  const requestId = ++seq;
+  onId?.(requestId);
+  const un = await listen<{ id: number; text: string }>("ai://token", (e) => {
+    if (e.payload.id === requestId) onToken(e.payload.text);
+  });
+  try {
+    return await invoke<AiText>(COMMAND[kind], { requestId, ...args });
+  } finally {
+    un();
+  }
+}
+
+/** 三个固定用途的提示词在 Rust 侧拼装，这里只负责取上下文。 */
+export function weeklyContext(input: {
+  weekStart: string;
+  weekEnd: string;
+  diaries: { date: string; content: string; tags: string[] }[];
+  minutes: number;
+  reviewCount: number;
+  milestones: { title: string; path_title: string }[];
+}): string {
+  const parts = [`本周：${input.weekStart} ~ ${input.weekEnd}`];
+  parts.push(`学习时长：${input.minutes} 分钟；复习 ${input.reviewCount} 次`);
+  if (input.milestones.length) {
+    parts.push(
+      `完成的任务：${input.milestones.map((m) => `${m.path_title}/${m.title}`).join("、")}`
+    );
+  }
+  if (input.diaries.length) {
+    parts.push("日记：");
+    for (const d of input.diaries) {
+      parts.push(`- ${d.date}（${d.tags.join("/") || "无标签"}）：${d.content}`);
+    }
+  }
+  return parts.join("\n");
+}

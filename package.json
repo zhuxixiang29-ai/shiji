@@ -1,7 +1,7 @@
 {
   "name": "shiji",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "npm run build:theme && vite",
@@ -11,7 +11,9 @@
     "lint:copy": "node scripts/copy-lint.mjs src",
     "preview": "vite preview",
     "build:dmg": "node scripts/build-dmg.mjs",
-    "tauri": "node scripts/tauri-cli.mjs"
+    "tauri": "node scripts/tauri-cli.mjs",
+    "verify": "npm run build && npm run lint:tokens && npm run lint:copy && cd src-tauri && cargo test",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

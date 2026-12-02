@@ -39,12 +39,22 @@ export interface ReviewCard {
   id: number;
   source_type: string;
   source_ref: string;
+  front: string | null;
+  back: string | null;
   ease: number;
   interval: number;
   reps: number;
   due_date: string;
   last_reviewed: string | null;
+  suspended: boolean;
+  tags: string[];
+  leech_count: number;
+  created_at: string | null;
 }
+
+/** 卡片正面：手工卡用 front，笔记卡回退到 source_ref。 */
+export const cardFront = (card: ReviewCard) =>
+  (card.front ?? "").trim() || card.source_ref;
 
 export interface StudySession {
   id: number;
@@ -181,6 +191,70 @@ export interface ReportSections {
   next_plan: string;
 }
 
+// ============ 数据安全（0.2.0） ============
+
+export interface BackupEntry {
+  name: string;
+  size: number;
+  created_at: string;
+  /** auto = 自动/手动备份；safety = 恢复或导入前的安全副本 */
+  kind: "auto" | "safety";
+}
+
+export interface TableCount {
+  name: string;
+  rows: number;
+}
+
+export interface RestoreOutcome {
+  from: string;
+  safety: string;
+  tables: TableCount[];
+}
+
+export interface ExportOutcome {
+  path: string;
+  bytes: number;
+  tables: TableCount[];
+  schema_version: number;
+}
+
+export interface TableDiff {
+  name: string;
+  current: number;
+  incoming: number;
+}
+
+export interface ImportPreview {
+  schema_version: number;
+  current_version: number;
+  exported_at: string;
+  tables: TableDiff[];
+}
+
+export interface ImportOutcome {
+  tables: TableCount[];
+  safety: string;
+}
+
+export type TrashEntity =
+  | "path"
+  | "milestone"
+  | "skill"
+  | "review"
+  | "diary"
+  | "weekly";
+
+export interface TrashItem {
+  entity: TrashEntity;
+  entity_label: string;
+  id: number;
+  title: string;
+  subtitle: string;
+  deleted_at: string;
+  days_left: number;
+}
+
 // ============ settings ============
 
 export const getSetting = (key: string) =>
@@ -251,15 +325,53 @@ export const pathNextActions = () =>
 // ============ review ============
 
 export const reviewDueList = () => invoke<ReviewCard[]>("review_due_list");
+export const reviewCardList = (filter: "all" | "due" | "suspended" | "new" = "all") =>
+  invoke<ReviewCard[]>("review_card_list", { filter });
+export const reviewQueue = (limit = 20) =>
+  invoke<ReviewCard[]>("review_queue", { limit });
 export const reviewGrade = (cardId: number, quality: number) =>
   invoke<ReviewCard>("review_grade", { cardId, quality });
+export const reviewUndo = (cardId: number) =>
+  invoke<ReviewCard>("review_undo", { cardId });
 export const reviewCardCreate = (input: {
-  source_type: string;
-  source_ref: string;
+  source_type?: string;
+  source_ref?: string | null;
+  front?: string | null;
+  back?: string | null;
+  tags?: string[];
   due_date?: string | null;
-}) => invoke<number>("review_card_create", { input });
+}) => invoke<ReviewCard>("review_card_create", { input });
+export const reviewCardUpdate = (input: {
+  id: number;
+  front?: string;
+  back?: string;
+  tags?: string[];
+  due_date?: string;
+}) => invoke<ReviewCard>("review_card_update", { input });
+export const reviewCardSuspend = (id: number, suspended: boolean) =>
+  invoke<ReviewCard>("review_card_suspend", { id, suspended });
+export const reviewCardDelete = (id: number) =>
+  invoke<void>("review_card_delete", { id });
 export const reviewStats = (days: number) =>
   invoke<ReviewStatsDay[]>("review_stats", { days });
+
+// ============ 备份 / 导出 / 回收站 ============
+
+export const backupCreate = () => invoke<BackupEntry>("backup_create");
+export const backupList = () => invoke<BackupEntry[]>("backup_list");
+export const backupRestore = (name: string) =>
+  invoke<RestoreOutcome>("backup_restore", { name });
+export const exportAll = (path: string) =>
+  invoke<ExportOutcome>("export_all", { path });
+export const importInspect = (path: string) =>
+  invoke<ImportPreview>("import_inspect", { path });
+export const importAll = (path: string) =>
+  invoke<ImportOutcome>("import_all", { path });
+export const trashList = () => invoke<TrashItem[]>("trash_list");
+export const trashRestore = (entity: TrashEntity, id: number) =>
+  invoke<void>("trash_restore", { entity, id });
+export const trashPurge = (days?: number) =>
+  invoke<number>("trash_purge", { days: days ?? null });
 
 // ============ study ============
 
@@ -334,3 +446,20 @@ export const vaultWrite = (relPath: string, fields: Record<string, unknown>) =>
   invoke<VaultWriteResult>("vault_write", { relPath, fields });
 export const vaultResolveConflict = (relPath: string, choice: ConflictChoice) =>
   invoke<void>("vault_resolve_conflict", { relPath, choice });
+
+export interface WatchStatus {
+  watching: boolean;
+  path: string | null;
+}
+
+export interface RescanOutcome {
+  scanned: number;
+  links: number;
+  watching: boolean;
+  path: string;
+}
+
+export const vaultRescan = () => invoke<RescanOutcome>("vault_rescan");
+export const vaultWatchStart = () => invoke<WatchStatus>("vault_watch_start");
+export const vaultWatchStop = () => invoke<WatchStatus>("vault_watch_stop");
+export const vaultWatchStatus = () => invoke<WatchStatus>("vault_watch_status");

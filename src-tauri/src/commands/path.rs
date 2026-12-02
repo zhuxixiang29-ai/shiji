@@ -100,8 +100,12 @@ const MS_COLS: &str = "id, path_id, title, ord, done, due_date, next_action";
 pub fn path_list(db: State<Db>, status: Option<String>) -> CmdResult<Vec<PathRow>> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let sql = match status {
-        Some(_) => format!("SELECT {PATH_COLS} FROM Path WHERE status = ?1 ORDER BY id DESC"),
-        None => format!("SELECT {PATH_COLS} FROM Path ORDER BY id DESC"),
+        Some(_) => format!(
+            "SELECT {PATH_COLS} FROM Path WHERE deleted_at IS NULL AND status = ?1 ORDER BY id DESC"
+        ),
+        None => format!(
+            "SELECT {PATH_COLS} FROM Path WHERE deleted_at IS NULL ORDER BY id DESC"
+        ),
     };
     let mut stmt = conn.prepare(&sql)?;
     let rows = match status {
@@ -115,12 +119,12 @@ pub fn path_list(db: State<Db>, status: Option<String>) -> CmdResult<Vec<PathRow
 pub fn path_get(db: State<Db>, id: i64) -> CmdResult<PathDetail> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let path = conn.query_row(
-        &format!("SELECT {PATH_COLS} FROM Path WHERE id = ?1"),
+        &format!("SELECT {PATH_COLS} FROM Path WHERE id = ?1 AND deleted_at IS NULL"),
         params![id],
         row_to_path,
     )?;
     let mut stmt = conn.prepare(&format!(
-        "SELECT {MS_COLS} FROM Milestone WHERE path_id = ?1 ORDER BY ord, id"
+        "SELECT {MS_COLS} FROM Milestone WHERE path_id = ?1 AND deleted_at IS NULL ORDER BY ord, id"
     ))?;
     let milestones = stmt
         .query_map(params![id], row_to_milestone)?
@@ -161,10 +165,24 @@ pub fn path_update(db: State<Db>, input: PathUpdate) -> CmdResult<()> {
     Ok(())
 }
 
+/// 软删除：路径与其里程碑一起进回收站，恢复时一起回来。
 #[tauri::command]
 pub fn path_delete(db: State<Db>, id: i64) -> CmdResult<()> {
-    let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    conn.execute("DELETE FROM Path WHERE id = ?1", params![id])?;
+    let mut conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    let tx = conn.transaction()?;
+    let now = now_iso();
+    let changed = tx.execute(
+        "UPDATE Path SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+        params![id, now],
+    )?;
+    if changed == 0 {
+        return Err(AppError("找不到这条路径".into()));
+    }
+    tx.execute(
+        "UPDATE Milestone SET deleted_at = ?2 WHERE path_id = ?1 AND deleted_at IS NULL",
+        params![id, now],
+    )?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -215,7 +233,13 @@ pub fn milestone_toggle_done(db: State<Db>, id: i64, done: bool) -> CmdResult<()
 #[tauri::command]
 pub fn milestone_delete(db: State<Db>, id: i64) -> CmdResult<()> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    conn.execute("DELETE FROM Milestone WHERE id = ?1", params![id])?;
+    let changed = conn.execute(
+        "UPDATE Milestone SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+        params![id, now_iso()],
+    )?;
+    if changed == 0 {
+        return Err(AppError("找不到这个里程碑".into()));
+    }
     Ok(())
 }
 
@@ -224,14 +248,15 @@ pub fn milestone_delete(db: State<Db>, id: i64) -> CmdResult<()> {
 pub fn path_next_actions(db: State<Db>) -> CmdResult<Vec<PathNextAction>> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let mut stmt = conn.prepare(&format!(
-        "SELECT {PATH_COLS} FROM Path WHERE status = 'active' ORDER BY id"
+        "SELECT {PATH_COLS} FROM Path WHERE status = 'active' AND deleted_at IS NULL ORDER BY id"
     ))?;
     let paths: Vec<PathRow> = stmt
         .query_map([], row_to_path)?
         .collect::<Result<_, _>>()?;
     let mut out = Vec::with_capacity(paths.len());
     let mut ms_stmt = conn.prepare(&format!(
-        "SELECT {MS_COLS} FROM Milestone WHERE path_id = ?1 AND done = 0 ORDER BY ord, id LIMIT 1"
+        "SELECT {MS_COLS} FROM Milestone
+         WHERE path_id = ?1 AND done = 0 AND deleted_at IS NULL ORDER BY ord, id LIMIT 1"
     ))?;
     for path in paths {
         let milestone = ms_stmt
