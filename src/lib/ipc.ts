@@ -162,6 +162,25 @@ export interface WeeklyData {
   completed_milestones: CompletedMilestoneRow[];
 }
 
+export interface WeeklyReport {
+  week_start: string;
+  week_end: string;
+  completed: string;
+  highlights: string;
+  issues: string;
+  next_plan: string;
+  source_snapshot: string;
+  generated_at: string;
+  updated_at: string;
+}
+
+export interface ReportSections {
+  completed: string;
+  highlights: string;
+  issues: string;
+  next_plan: string;
+}
+
 // ============ settings ============
 
 export const getSetting = (key: string) =>
@@ -278,6 +297,21 @@ export const diaryList = (query: {
 
 export const weeklyData = (weekStart: string) =>
   invoke<WeeklyData>("weekly_data", { weekStart });
+
+export const weeklyReportGet = (weekStart: string) =>
+  invoke<WeeklyReport | null>("weekly_report_get", { weekStart });
+export const weeklyReportGenerate = (weekStart: string) =>
+  invoke<WeeklyReport>("weekly_report_generate", { weekStart });
+export const weeklyReportReset = (weekStart: string) =>
+  invoke<WeeklyReport>("weekly_report_reset", { weekStart });
+export const weeklyReportSave = (weekStart: string, sections: ReportSections) =>
+  invoke<WeeklyReport>("weekly_report_save", {
+    weekStart,
+    completed: sections.completed,
+    highlights: sections.highlights,
+    issues: sections.issues,
+    nextPlan: sections.next_plan,
+  });
 
 // ============ import ============
 

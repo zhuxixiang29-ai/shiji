@@ -1,26 +1,70 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { mondayOf, prettyDate, prettyWeek, shiftDate, toDateString } from "../lib/date";
-import { weeklyData, WeeklyData } from "../lib/ipc";
+import {
+  ReportSections,
+  weeklyData,
+  weeklyReportGenerate,
+  weeklyReportGet,
+  weeklyReportReset,
+  weeklyReportSave,
+  WeeklyData,
+  WeeklyReport,
+} from "../lib/ipc";
 
-/** 周报页：第 2 步只做本周数据罗列，不做智能提炼。 */
+const EMPTY_SECTIONS: ReportSections = {
+  completed: "",
+  highlights: "",
+  issues: "",
+  next_plan: "",
+};
+
+const SECTION_FIELDS: { key: keyof ReportSections; label: string; rows: number }[] = [
+  { key: "completed", label: "本周完成事项", rows: 6 },
+  { key: "highlights", label: "本周收获 / 亮点", rows: 6 },
+  { key: "issues", label: "本周问题与不足", rows: 6 },
+  { key: "next_plan", label: "下周计划", rows: 6 },
+];
+
+/** 周报页：罗列本周数据，并按固定四段式生成可编辑初稿。 */
 export default function WeeklyPage() {
   const [weekStart, setWeekStart] = useState(() => mondayOf(toDateString(new Date())));
   const [data, setData] = useState<WeeklyData | null>(null);
+  const [report, setReport] = useState<WeeklyReport | null>(null);
+  const [sections, setSections] = useState<ReportSections>(EMPTY_SECTIONS);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
 
   const load = useCallback(async (target: string) => {
     setLoading(true);
     setError(null);
+    setReportError(null);
     try {
-      const next = await weeklyData(target);
+      const [next, saved] = await Promise.all([
+        weeklyData(target),
+        weeklyReportGet(target).catch(() => null),
+      ]);
       setData(next);
       setWeekStart(next.week_start);
+      setReport(saved);
+      setSections(
+        saved
+          ? {
+              completed: saved.completed,
+              highlights: saved.highlights,
+              issues: saved.issues,
+              next_plan: saved.next_plan,
+            }
+          : EMPTY_SECTIONS,
+      );
     } catch (e) {
       setData(null);
       setError(String(e));
@@ -41,6 +85,54 @@ export default function WeeklyPage() {
       else void load(monday);
     } else {
       setWeekStart(shiftDate(weekStart, deltaDays));
+    }
+  };
+
+  const applyReport = (saved: WeeklyReport) => {
+    setReport(saved);
+    setSections({
+      completed: saved.completed,
+      highlights: saved.highlights,
+      issues: saved.issues,
+      next_plan: saved.next_plan,
+    });
+  };
+
+  const generate = async () => {
+    setSaving(true);
+    setReportError(null);
+    try {
+      applyReport(await weeklyReportGenerate(weekStart));
+    } catch (e) {
+      setReportError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setReportError(null);
+    try {
+      const saved = await weeklyReportSave(weekStart, sections);
+      setReport(saved);
+    } catch (e) {
+      setReportError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reset = async () => {
+    setSaving(true);
+    setReportError(null);
+    try {
+      applyReport(await weeklyReportReset(weekStart));
+      setResetOpen(false);
+    } catch (e) {
+      setReportError(String(e));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -67,7 +159,7 @@ export default function WeeklyPage() {
             </Button>
           </div>
           <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            第 2 步：只罗列数据，周报初稿将在下一步生成
+            四段式初稿按固定模板拼接，不接大模型
           </span>
         </div>
 
@@ -101,6 +193,53 @@ export default function WeeklyPage() {
         <ErrorState message={error} onRetry={() => void load(weekStart)} />
       ) : (
         <div className="section-stack">
+          <Card>
+            <div className="page-header">
+              <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                <Button variant="primary" onClick={() => void generate()} disabled={saving}>
+                  生成周报初稿
+                </Button>
+                <Button onClick={() => void save()} disabled={saving}>
+                  保存周报
+                </Button>
+                <Button variant="ghost" onClick={() => setResetOpen(true)} disabled={saving}>
+                  重置为初稿
+                </Button>
+              </div>
+              <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                {report ? `更新于 ${report.updated_at.slice(0, 16).replace("T", " ")}` : "本周尚未生成周报"}
+              </span>
+            </div>
+            <p className="muted" style={{ marginTop: "var(--space-3)", fontSize: "var(--font-size-sm)" }}>
+              重新生成只填补空白段落，不覆盖你手动写的内容；需要覆盖时请用「重置为初稿」。
+            </p>
+            {reportError && (
+              <p className="text-danger" style={{ marginTop: "var(--space-2)" }}>
+                {reportError}
+              </p>
+            )}
+            <div style={{ marginTop: "var(--space-4)" }}>
+              {SECTION_FIELDS.map((field) => (
+                <div key={field.key} style={{ marginBottom: "var(--space-4)" }}>
+                  <label className="muted" htmlFor={`report-${field.key}`}>
+                    {field.label}
+                  </label>
+                  <textarea
+                    id={`report-${field.key}`}
+                    className="textarea"
+                    rows={field.rows}
+                    value={sections[field.key]}
+                    onChange={(e) =>
+                      setSections((prev) => ({ ...prev, [field.key]: e.target.value }))
+                    }
+                    placeholder={`填写${field.label}…`}
+                    style={{ width: "100%", marginTop: "var(--space-2)" }}
+                  />
+                </div>
+              ))}
+            </div>
+          </Card>
+
           <Card>
             <h3>本周日记</h3>
             <div style={{ marginTop: "var(--space-3)" }}>
@@ -173,6 +312,24 @@ export default function WeeklyPage() {
           </Card>
         </div>
       )}
+
+      <Dialog
+        open={resetOpen}
+        title="重置周报初稿"
+        onClose={() => setResetOpen(false)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setResetOpen(false)}>
+              取消重置
+            </Button>
+            <Button variant="danger" onClick={() => void reset()} disabled={saving}>
+              确认重置
+            </Button>
+          </>
+        }
+      >
+        <p>会用当前数据重新生成四段内容，并覆盖你手动写的内容。</p>
+      </Dialog>
     </div>
   );
 }
