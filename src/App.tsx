@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import TodayPage from "./pages/TodayPage";
 import PlansPage from "./pages/PlansPage";
+import PlanImportPage from "./pages/PlanImportPage";
 import ReviewPage from "./pages/ReviewPage";
 import DiaryPage from "./pages/DiaryPage";
 import WeeklyPage from "./pages/WeeklyPage";
@@ -66,6 +67,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<TodayPage />} />
             <Route path="/plans" element={<PlansPage />} />
+            <Route path="/plans/import" element={<PlanImportPage />} />
             <Route path="/review" element={<ReviewPage />} />
             <Route path="/diary" element={<DiaryPage />} />
             <Route path="/weekly" element={<WeeklyPage />} />

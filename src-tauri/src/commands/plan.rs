@@ -644,7 +644,8 @@ mod tests {
         let version: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 5);
+        // 后续迁移只增表，Plan 的结构由 v5 定下，这里只要求不低于 v5
+        assert!(version >= 5);
         let cols: i64 = conn
             .query_row("SELECT COUNT(*) FROM pragma_table_info('Plan')", [], |r| r.get(0))
             .unwrap();

@@ -88,6 +88,7 @@ impl Db {
             include_str!("../../migrations/0003_diary_entries.sql"),
             include_str!("../../migrations/0004_data_safety_review.sql"),
             include_str!("../../migrations/0005_plan.sql"),
+            include_str!("../../migrations/0006_plan_import.sql"),
         ];
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = (i + 1) as i64;

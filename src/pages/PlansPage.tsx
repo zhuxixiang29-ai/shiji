@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { FileUp, Plus } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -34,6 +34,7 @@ const FILTERS: { key: PlanFilter; label: string }[] = [
 /** 计划中心：按周分组浏览，行内改状态，对话框增改。 */
 export default function PlansPage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<PlanFilter>("all");
   const [priority, setPriority] = useState<number | null>(null);
   const [from, setFrom] = useState("");
@@ -158,10 +159,16 @@ export default function PlansPage() {
             {f.label}
           </Button>
         ))}
-        <Button variant="primary" onClick={openCreate} style={{ marginLeft: "auto" }}>
-          <Plus size={16} aria-hidden />
-          新建计划
-        </Button>
+        <div style={{ marginLeft: "auto", display: "flex", gap: "var(--space-2)" }}>
+          <Button variant="ghost" onClick={() => navigate("/plans/import")}>
+            <FileUp size={16} aria-hidden />
+            批量导入
+          </Button>
+          <Button variant="primary" onClick={openCreate}>
+            <Plus size={16} aria-hidden />
+            新建计划
+          </Button>
+        </div>
       </div>
 
       <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>

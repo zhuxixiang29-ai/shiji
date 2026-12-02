@@ -518,6 +518,67 @@ export const planSetStatus = (id: number, status: PlanStatus) =>
 export const planDelete = (id: number) => invoke<void>("plan_delete", { id });
 export const planStats = () => invoke<PlanStats>("plan_stats");
 
+// ============ 计划批量导入（0.3.0 P2） ============
+
+/** ok 可导入；warn 默认不勾选（疑似重复）；error 不可提交 */
+export type ImportRowStatus = "ok" | "warn" | "error";
+
+export interface ImportRow {
+  /** 源文件行号，1 基 */
+  row: number;
+  title: string;
+  content: string | null;
+  start_date: string;
+  end_date: string;
+  priority: number;
+  note: string | null;
+  status: ImportRowStatus;
+  message: string | null;
+}
+
+export interface ImportParse {
+  file: string;
+  sheet: string | null;
+  /** 读到的数据行数（不含表头与空行），可能大于 rows 长度 */
+  total: number;
+  rows: ImportRow[];
+  warnings: string[];
+}
+
+export interface ImportRowInput {
+  title: string;
+  content: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  priority: number | null;
+  note: string | null;
+}
+
+export interface ImportCommit {
+  batch_id: string;
+  imported: number;
+  skipped: number;
+  errors: string[];
+  source: PlanSource;
+}
+
+export const planImportParse = (path: string) =>
+  invoke<ImportParse>("plan_import_parse", { path });
+
+export const planImportCommit = (input: {
+  file: string;
+  sheet: string | null;
+  rows: ImportRowInput[];
+}) =>
+  invoke<ImportCommit>("plan_import_commit", {
+    file: input.file,
+    sheet: input.sheet,
+    rows: input.rows,
+  });
+
+export const planImportUndo = (batchId: string) =>
+  invoke<number>("plan_import_undo", { batchId });
+
 // ============ import ============
 
 export const importFiles = (paths: string[]) =>

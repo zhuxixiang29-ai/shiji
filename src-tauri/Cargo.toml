@@ -26,6 +26,10 @@ notify = "6"
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 futures-util = "0.3"
+calamine = { version = "0.39.0", features = ["chrono"] }
+csv = "1.4.0"
+encoding_rs = "0.8.44"
+uuid = { version = "1.29.3", features = ["v4"] }
 
 [profile.dev]
 incremental = true

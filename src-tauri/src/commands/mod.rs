@@ -4,6 +4,7 @@ pub mod diary;
 pub mod import;
 pub mod path;
 pub mod plan;
+pub mod plan_import;
 pub mod review;
 pub mod settings;
 pub mod skill;
