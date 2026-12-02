@@ -8,3 +8,4 @@ pub mod study;
 pub mod today;
 pub mod vault;
 pub mod vault_sync;
+pub mod weekly;

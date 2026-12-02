@@ -1,8 +1,16 @@
 import { useEffect } from "react";
 import { HashRouter, NavLink, Route, Routes } from "react-router-dom";
-import { CalendarCheck, NotebookPen, Map, Sprout, Settings } from "lucide-react";
+import {
+  CalendarCheck,
+  CalendarRange,
+  NotebookPen,
+  Map,
+  Sprout,
+  Settings,
+} from "lucide-react";
 import TodayPage from "./pages/TodayPage";
 import DiaryPage from "./pages/DiaryPage";
+import WeeklyPage from "./pages/WeeklyPage";
 import PathsPage from "./pages/PathsPage";
 import SkillsPage from "./pages/SkillsPage";
 import SettingsPage from "./pages/SettingsPage";
@@ -11,6 +19,7 @@ import { useThemeStore } from "./theme/useTheme";
 const NAV = [
   { to: "/", label: "今日", icon: CalendarCheck },
   { to: "/diary", label: "日记", icon: NotebookPen },
+  { to: "/weekly", label: "周报", icon: CalendarRange },
   { to: "/paths", label: "路径", icon: Map },
   { to: "/skills", label: "技能", icon: Sprout },
   { to: "/settings", label: "设置", icon: Settings },
@@ -48,6 +57,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<TodayPage />} />
             <Route path="/diary" element={<DiaryPage />} />
+            <Route path="/weekly" element={<WeeklyPage />} />
             <Route path="/paths" element={<PathsPage />} />
             <Route path="/skills" element={<SkillsPage />} />
             <Route path="/settings" element={<SettingsPage />} />

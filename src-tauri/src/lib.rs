@@ -53,6 +53,7 @@ pub fn run() {
             commands::diary::diary_get,
             commands::diary::diary_save,
             commands::diary::diary_list,
+            commands::weekly::weekly_data,
             commands::import::import_files,
             commands::import::import_cancel,
             commands::import::import_records,

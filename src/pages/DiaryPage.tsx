@@ -3,33 +3,12 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { diaryGet, diarySave } from "../lib/ipc";
+import { prettyDate, shiftDate, toDateString } from "../lib/date";
 
 const TAGS = ["学习", "工作", "生活"];
 const AUTOSAVE_MS = 800;
 
 type SaveStatus = "loading" | "idle" | "saving" | "saved" | "error";
-
-function toDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = `${d.getMonth() + 1}`.padStart(2, "0");
-  const day = `${d.getDate()}`.padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function shiftDate(date: string, delta: number): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return toDateString(new Date(y, m - 1, d + delta));
-}
-
-function prettyDate(date: string): string {
-  const d = new Date(`${date}T00:00:00`);
-  return d.toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "long",
-  });
-}
 
 const STATUS_LABEL: Record<SaveStatus, string> = {
   loading: "读取中…",

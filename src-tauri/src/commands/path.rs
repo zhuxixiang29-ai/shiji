@@ -1,4 +1,4 @@
-use crate::db::{AppError, CmdResult, Db};
+use crate::db::{now_iso, AppError, CmdResult, Db};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -202,8 +202,12 @@ pub fn milestone_update(db: State<Db>, input: MilestoneUpdate) -> CmdResult<()> 
 pub fn milestone_toggle_done(db: State<Db>, id: i64, done: bool) -> CmdResult<()> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     conn.execute(
-        "UPDATE Milestone SET done = ?2 WHERE id = ?1",
-        params![id, if done { 1 } else { 0 }],
+        "UPDATE Milestone SET done = ?2, done_at = ?3 WHERE id = ?1",
+        params![
+            id,
+            if done { 1 } else { 0 },
+            if done { Some(now_iso()) } else { None }
+        ],
     )?;
     Ok(())
 }

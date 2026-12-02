@@ -131,6 +131,37 @@ export interface Diary {
   updated_at: string;
 }
 
+export interface StudySessionRow {
+  id: number;
+  date: string;
+  minutes: number;
+  path_id: number | null;
+}
+
+export interface ReviewLogRow {
+  id: number;
+  card_id: number;
+  reviewed_at: string;
+  quality: number;
+  interval_after: number;
+}
+
+export interface CompletedMilestoneRow {
+  id: number;
+  title: string;
+  path_title: string;
+  done_at: string;
+}
+
+export interface WeeklyData {
+  week_start: string;
+  week_end: string;
+  diaries: Diary[];
+  study_sessions: StudySessionRow[];
+  review_logs: ReviewLogRow[];
+  completed_milestones: CompletedMilestoneRow[];
+}
+
 // ============ settings ============
 
 export const getSetting = (key: string) =>
@@ -242,6 +273,11 @@ export const diaryList = (query: {
     tag: query.tag ?? null,
     keyword: query.keyword ?? null,
   });
+
+// ============ weekly ============
+
+export const weeklyData = (weekStart: string) =>
+  invoke<WeeklyData>("weekly_data", { weekStart });
 
 // ============ import ============
 
