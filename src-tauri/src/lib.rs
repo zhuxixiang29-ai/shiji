@@ -108,6 +108,7 @@ pub fn run() {
             commands::plan::plan_delete,
             commands::plan::plan_stats,
             commands::plan_import::plan_import_parse,
+            commands::plan_import::plan_import_parse_text,
             commands::plan_import::plan_import_commit,
             commands::plan_import::plan_import_undo,
             commands::import::import_files,

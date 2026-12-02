@@ -1,12 +1,13 @@
-//! 计划批量导入（0.3.0 P2）：CSV / Excel 解析 → 预览 → 单事务提交 → 整批撤销。
+//! 计划批量导入（0.3.0 P2 / P3）：CSV / Excel / 粘贴文本 → 预览 → 单事务提交 → 整批撤销。
 //!
-//! 解析只读第一个工作表；前端只做预览与修正，提交时后端把每一行再校验一遍。
+//! 表格只读第一个工作表；文本按行拆分，去掉列表标记与行内日期。
+//! 前端只做预览与修正，提交时后端把每一行再校验一遍。
 //! 撤销按 `source_batch` 软删除，计划进回收站，30 天内可恢复。
 
 use crate::db::{now_iso, today, AppError, CmdResult, Db};
 use crate::dates::parse_day;
 use calamine::{open_workbook_auto, Data, Reader};
-use chrono::{Duration, NaiveDate};
+use chrono::{Datelike, Duration, NaiveDate};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -388,6 +389,9 @@ fn read_sheet(path: &Path, warnings: &mut Vec<String>) -> CmdResult<(Option<Stri
 }
 
 fn source_of(file: &str) -> &'static str {
+    if file == TEXT_FILE_LABEL {
+        return "text";
+    }
     match Path::new(file)
         .extension()
         .and_then(|s| s.to_str())
@@ -472,18 +476,48 @@ fn build_row(
 
     let (priority, prio_warn) = parse_priority(&field(cells, map.priority));
 
+    mark_row(
+        row_no,
+        title,
+        content,
+        note,
+        start_date,
+        end_date,
+        priority,
+        prio_warn,
+        error,
+        existing,
+        seen,
+    )
+}
+
+/// 表格式与文本式导入共用的收尾：判定错误 / 重复 / 可导入，并生成 `ParsedRow`。
+#[allow(clippy::too_many_arguments)]
+fn mark_row(
+    row_no: i64,
+    title: String,
+    content: String,
+    note: String,
+    start_date: NaiveDate,
+    end_date: NaiveDate,
+    priority: i64,
+    ok_note: Option<String>,
+    error: Option<String>,
+    existing: &HashSet<(String, String)>,
+    seen: &mut HashSet<(String, String)>,
+) -> ParsedRow {
     let start_str = start_date.format("%Y-%m-%d").to_string();
     let end_str = end_date.format("%Y-%m-%d").to_string();
-    let key = (title.clone(), start_str.clone());
-    let duplicated = existing.contains(&key) || !seen.insert(key);
+    let duplicate = existing.contains(&(title.clone(), start_str.clone()))
+        || !seen.insert((title.clone(), start_str.clone()));
 
     let (status, message) = match error {
         Some(e) => ("error", Some(e)),
-        None if duplicated => (
+        None if duplicate => (
             "warn",
             Some("库里已有同名同起止日的计划，默认不勾选".to_string()),
         ),
-        None => ("ok", prio_warn),
+        None => ("ok", ok_note),
     };
 
     ParsedRow {
@@ -591,6 +625,558 @@ pub fn parse_file(db: &Db, path: &str) -> CmdResult<ParsedFile> {
         rows: out,
         warnings: trim_warnings(warnings),
     })
+}
+
+// ============ 文本 / Markdown 粘贴导入（0.3.0 P3） ============
+//
+// 临时记的分条计划直接粘进来：按行拆分，去掉列表标记，剥掉行内日期与行尾优先级，
+// 之后再走和表格导入一样的预览、提交与撤销链路（`source = 'text'`）。
+
+/// 文本导入的行数上限，手写清单通常几十条，比表格收紧些。
+const MAX_TEXT_ROWS: usize = 200;
+/// 粘贴内容的上限，避免把整本书贴进来。
+const MAX_TEXT_CHARS: usize = 100_000;
+/// 裸写月日（`12/1`）按当年算；比今天早过这么多天，就认为写的是明年。
+const BARE_DATE_PAST_DAYS: i64 = 180;
+
+/// 文本导入在记录里显示的名字，也决定 `Plan.source = 'text'`。
+const TEXT_FILE_LABEL: &str = "粘贴的文本";
+
+#[derive(Debug, Clone, Copy)]
+enum DateMatch {
+    Full(NaiveDate),
+    Bare { month: u32, day: u32 },
+}
+
+impl DateMatch {
+    fn resolve(self, today: NaiveDate) -> Option<NaiveDate> {
+        match self {
+            DateMatch::Full(d) => Some(d),
+            DateMatch::Bare { month, day } => resolve_bare_date(month, day, today),
+        }
+    }
+}
+
+/// 只写了月日时补年份：本年；若已过去半年以上，按明年算（12 月写「1/5」是明年 1 月 5 日）。
+fn resolve_bare_date(month: u32, day: u32, today: NaiveDate) -> Option<NaiveDate> {
+    let d = NaiveDate::from_ymd_opt(today.year(), month, day)?;
+    if (today - d).num_days() > BARE_DATE_PAST_DAYS {
+        NaiveDate::from_ymd_opt(today.year() + 1, month, day)
+    } else {
+        Some(d)
+    }
+}
+
+/// 读 1..=max 位数字，返回（数值，消耗字符数）。
+fn digits_at(chars: &[char], i: usize, min: usize, max: usize) -> Option<(u32, usize)> {
+    let mut used = 0usize;
+    let mut value = 0u32;
+    while used < max {
+        match chars.get(i + used).and_then(|c| c.to_digit(10)) {
+            Some(d) => {
+                value = value * 10 + d;
+                used += 1;
+            }
+            None => break,
+        }
+    }
+    if used < min {
+        None
+    } else {
+        Some((value, used))
+    }
+}
+
+/// 从第 i 个字符起认一个日期，返回（长度，日期）。只认行内常见的写法：
+/// `2026-12-01`、`2026/12/1`、`2026.12.1`、`2026年12月1日`、`20261201`、`12/1`、`1/5`、`12月1日`。
+fn date_at(chars: &[char], i: usize) -> Option<(usize, DateMatch)> {
+    if i > 0 && chars[i - 1].is_ascii_digit() {
+        return None;
+    }
+
+    if let Some((year, ylen)) = digits_at(chars, i, 4, 4) {
+        let year = year as i32;
+        if (1900..=2100).contains(&year) {
+            // 紧凑写法 20261201
+            if let Some((v, len)) = digits_at(chars, i, 8, 8) {
+                if !chars.get(i + 8).map_or(false, |c| c.is_ascii_digit()) {
+                    if let Some(d) =
+                        NaiveDate::from_ymd_opt(year, v / 100 % 100, v % 100)
+                    {
+                        return Some((len, DateMatch::Full(d)));
+                    }
+                }
+            }
+            // 带分隔符的写法
+            if let Some(sep) = chars.get(i + ylen).copied() {
+                let pair = match sep {
+                    '-' => Some('-'),
+                    '/' => Some('/'),
+                    '.' => Some('.'),
+                    '年' => Some('月'),
+                    _ => None,
+                };
+                if let Some(sep2) = pair {
+                    if let Some((month, mlen)) = digits_at(chars, i + ylen + 1, 1, 2) {
+                        let sep2_at = i + ylen + 1 + mlen;
+                        if chars.get(sep2_at) == Some(&sep2) {
+                            if let Some((day, dlen)) = digits_at(chars, sep2_at + 1, 1, 2) {
+                                let mut end = sep2_at + 1 + dlen;
+                                if chars.get(end) == Some(&'日') {
+                                    end += 1;
+                                }
+                                if !chars.get(end).map_or(false, |c| c.is_ascii_digit()) {
+                                    if let Some(d) = NaiveDate::from_ymd_opt(year, month, day) {
+                                        return Some((end - i, DateMatch::Full(d)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 裸月日：12/1、1/5、12月1日、12/1/2026
+    let (month, mlen) = digits_at(chars, i, 1, 2)?;
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    let sep = chars.get(i + mlen).copied()?;
+    if !matches!(sep, '/' | '月') {
+        return None;
+    }
+    let (day, dlen) = digits_at(chars, i + mlen + 1, 1, 2)?;
+    if !(1..=31).contains(&day) {
+        return None;
+    }
+    let mut end = i + mlen + 1 + dlen;
+    if chars.get(end) == Some(&'日') {
+        end += 1;
+    }
+    if sep == '/' && chars.get(end) == Some(&'/') {
+        if let Some((year, ylen)) = digits_at(chars, end + 1, 4, 4) {
+            let year = year as i32;
+            if !chars
+                .get(end + 1 + ylen)
+                .map_or(false, |c| c.is_ascii_digit())
+            {
+                if let Some(d) = NaiveDate::from_ymd_opt(year, month, day) {
+                    return Some((end + 1 + ylen - i, DateMatch::Full(d)));
+                }
+            }
+        }
+    }
+    if chars.get(end).map_or(false, |c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some((end - i, DateMatch::Bare { month, day }))
+}
+
+/// 两个日期之间只有连接符才算区间。
+fn is_range_separator(s: &str) -> bool {
+    let mut saw = false;
+    for c in s.chars() {
+        if c.is_whitespace() {
+            continue;
+        }
+        if matches!(c, '~' | '～' | '-' | '－' | '—' | '–' | '至' | '到') {
+            saw = true;
+        } else {
+            return false;
+        }
+    }
+    saw
+}
+
+struct DatePick {
+    text: String,
+    start: Option<NaiveDate>,
+    end: Option<NaiveDate>,
+}
+
+/// 剥掉行内日期（区间一并剥掉），剩下的文字交给标题/内容切分。
+fn extract_dates(line: &str, today: NaiveDate) -> DatePick {
+    let chars: Vec<char> = line.chars().collect();
+    let mut hits: Vec<(usize, usize, NaiveDate)> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        match date_at(&chars, i) {
+            Some((len, m)) => {
+                if let Some(d) = m.resolve(today) {
+                    hits.push((i, i + len, d));
+                }
+                i += len;
+            }
+            None => i += 1,
+        }
+    }
+
+    let mut remove: Vec<(usize, usize)> = Vec::new();
+    let mut start = None;
+    let mut end = None;
+    if let Some(&(s1, e1, d1)) = hits.first() {
+        start = Some(d1);
+        if let Some(&(s2, e2, d2)) = hits.get(1) {
+            let between: String = chars[e1..s2].iter().collect();
+            if is_range_separator(&between) {
+                end = Some(d2);
+                remove.push((s1, e2));
+            } else {
+                remove.push((s1, e1));
+            }
+        } else {
+            remove.push((s1, e1));
+        }
+    }
+
+    let mut kept = String::new();
+    let mut cursor = 0usize;
+    for (s, e) in remove {
+        kept.extend(&chars[cursor..s]);
+        cursor = e;
+    }
+    kept.extend(&chars[cursor..]);
+
+    DatePick {
+        text: tidy(&kept),
+        start,
+        end,
+    }
+}
+
+/// 合并空白、去掉首尾残留的分隔符（日期与标记剥掉后常留下 `~`、`-`、`,`）。
+fn tidy(s: &str) -> String {
+    let mut out = String::new();
+    let mut pending_space = false;
+    for c in s.chars() {
+        if c.is_whitespace() {
+            pending_space = true;
+            continue;
+        }
+        if pending_space && !out.is_empty() {
+            out.push(' ');
+        }
+        pending_space = false;
+        out.push(c);
+    }
+    out.trim_matches(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '-' | '－' | '—' | '–' | '~' | '～' | ',' | '，' | '、' | ';' | '；' | '|' | '｜'
+                    | ':' | '：' | '·'
+            )
+    })
+    .to_string()
+}
+
+fn strip_checkbox(t: &str) -> Option<(&str, bool)> {
+    for (open, close) in [('[', ']'), ('【', '】')] {
+        if let Some(inner) = t.strip_prefix(open) {
+            if let Some(pos) = inner.find(close) {
+                let mark = inner[..pos].trim();
+                let rest = &inner[pos + close.len_utf8()..];
+                if mark.is_empty() {
+                    return Some((rest, false));
+                }
+                if matches!(mark, "x" | "X" | "✓" | "√" | "✔") {
+                    return Some((rest, true));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 有序列表前缀：`1.`、`1、`、`1)`、`（1）`、`1．`。
+fn strip_ordered(t: &str) -> Option<&str> {
+    let s = t
+        .strip_prefix('（')
+        .or_else(|| t.strip_prefix('('))
+        .unwrap_or(t);
+    let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() || digits.len() > 2 {
+        return None;
+    }
+    let after = &s[digits.len()..];
+    let rest = after
+        .strip_prefix('.')
+        .or_else(|| after.strip_prefix('．'))
+        .or_else(|| after.strip_prefix('、'))
+        .or_else(|| after.strip_prefix(')'))
+        .or_else(|| after.strip_prefix('）'))?;
+    // `1.5 小时` 不是列表项
+    if rest.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(rest.trim_start())
+}
+
+fn strip_bullet(t: &str) -> Option<&str> {
+    let c = t.chars().next()?;
+    if !matches!(c, '-' | '*' | '+' | '•' | '·' | '–' | '—' | '∙') {
+        return None;
+    }
+    Some(t[c.len_utf8()..].trim_start())
+}
+
+/// 去掉行首的引用、复选框、有序/无序列表标记，返回正文与「是否已勾选」。
+fn strip_leading_marks(mut rest: &str) -> (String, bool) {
+    let mut checked = false;
+    loop {
+        let t = rest.trim_start();
+        let next = if let Some(r) = t.strip_prefix('>') {
+            Some(r)
+        } else if let Some((r, c)) = strip_checkbox(t) {
+            checked |= c;
+            Some(r)
+        } else if let Some(r) = t.strip_prefix('☑').or_else(|| t.strip_prefix('■')) {
+            checked = true;
+            Some(r)
+        } else if let Some(r) = t.strip_prefix('☐').or_else(|| t.strip_prefix('□')) {
+            Some(r)
+        } else if let Some(r) = strip_ordered(t) {
+            Some(r)
+        } else {
+            strip_bullet(t)
+        };
+        match next {
+            Some(r) if !r.trim().is_empty() => rest = r,
+            _ => break,
+        }
+    }
+    (rest.trim().to_string(), checked)
+}
+
+/// 行尾的优先级标记：`[高]`、`【低】`、`(中)`、`（P0）`、裸 `P0`。
+fn take_priority_marker(s: &str) -> (String, Option<i64>) {
+    let t = s.trim_end();
+    for (open, close) in [('[', ']'), ('【', '】'), ('(', ')'), ('（', '）')] {
+        if let Some(inner) = t.strip_suffix(close) {
+            if let Some(pos) = inner.rfind(open) {
+                if let Some(p) = priority_token(&inner[pos + open.len_utf8()..]) {
+                    return (inner[..pos].trim_end().to_string(), Some(p));
+                }
+            }
+        }
+    }
+    let lower = t.to_lowercase();
+    for (tag, p) in [("p0", 1), ("p1", 2), ("p2", 3), ("p3", 3)] {
+        if lower.ends_with(tag) {
+            let cut = t.len() - tag.len();
+            let before = &t[..cut];
+            // 前面得是空白或标点，避免把 `mp3`、`p2p` 这类词当成优先级
+            let standalone = before
+                .chars()
+                .last()
+                .map_or(true, |c| c.is_whitespace() || matches!(c, '，' | ',' | '；' | ';'));
+            if standalone {
+                return (before.trim_end().to_string(), Some(p));
+            }
+        }
+    }
+    (t.to_string(), None)
+}
+
+fn priority_token(raw: &str) -> Option<i64> {
+    match raw.trim().to_lowercase().as_str() {
+        "高" | "高优先级" | "紧急" | "特急" | "p0" | "highest" | "high" => Some(1),
+        "中" | "中优先级" | "重要" | "p1" | "medium" | "normal" => Some(2),
+        "低" | "低优先级" | "普通" | "p2" | "p3" | "low" | "lowest" => Some(3),
+        _ => None,
+    }
+}
+
+/// 第一段作标题，其余作内容（`：`、`|`、`——` 分隔）。
+fn split_title_content(s: &str) -> (String, Option<String>) {
+    let mut cut: Option<(usize, usize)> = None;
+    for (i, c) in s.char_indices() {
+        if matches!(c, '：' | ':' | '｜' | '|') {
+            cut = Some((i, c.len_utf8()));
+            break;
+        }
+    }
+    if cut.is_none() {
+        for pat in [" —— ", "——", " - "] {
+            if let Some(i) = s.find(pat) {
+                cut = Some((i, pat.len()));
+                break;
+            }
+        }
+    }
+    if let Some((i, n)) = cut {
+        let left = tidy(&s[..i]);
+        let right = tidy(&s[i + n..]);
+        if !left.is_empty() && !right.is_empty() {
+            return (left, Some(right));
+        }
+    }
+    (tidy(s), None)
+}
+
+fn is_rule(body: &str) -> bool {
+    let t: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut it = t.chars();
+    if it.clone().count() < 3 {
+        return false;
+    }
+    let first = it.next().unwrap();
+    matches!(first, '-' | '_' | '*' | '=') && it.all(|c| c == first)
+}
+
+fn leading_indent(raw: &str) -> usize {
+    let mut n = 0;
+    for c in raw.chars() {
+        match c {
+            ' ' => n += 1,
+            '\t' => n += 4,
+            '\u{3000}' => n += 2,
+            _ => break,
+        }
+    }
+    n
+}
+
+fn has_item_marker(body: &str) -> bool {
+    let t = body.trim_start();
+    if strip_checkbox(t).is_some() {
+        return true;
+    }
+    match t.chars().next() {
+        Some(c) if c.is_ascii_digit() => strip_ordered(t).is_some(),
+        Some(c) => matches!(
+            c,
+            '-' | '*' | '+' | '•' | '·' | '–' | '—' | '>' | '☐' | '☑' | '□' | '■' | '[' | '【'
+        ),
+        None => false,
+    }
+}
+
+/// 解析粘贴的文本：一行一条，跳过空行、标题、分隔线与代码块围栏。
+pub fn parse_text(db: &Db, text: &str) -> CmdResult<ParsedFile> {
+    let chars = text.chars().count();
+    if chars > MAX_TEXT_CHARS {
+        return Err(AppError(format!(
+            "粘贴了 {chars} 个字，超过 {MAX_TEXT_CHARS} 字上限，请分几次导"
+        )));
+    }
+    if text.trim().is_empty() {
+        return Err(AppError("粘贴框是空的，先贴几条计划进来".into()));
+    }
+
+    let today_date =
+        parse_day(&today()).unwrap_or_else(|_| NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+    let existing = existing_keys(db)?;
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let mut rows: Vec<ParsedRow> = Vec::new();
+    let mut total = 0i64;
+    let mut checked_count = 0usize;
+    let mut dropped = false;
+
+    for (idx, raw) in text.lines().enumerate() {
+        let line_no = idx as i64 + 1;
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let body = raw.trim_start();
+        if body.starts_with('#')
+            || body.starts_with("```")
+            || body.starts_with("~~~")
+            || is_rule(body)
+        {
+            continue;
+        }
+
+        // 缩进且不像新条目：当成上一条的补充说明
+        if leading_indent(raw) >= 2 && !has_item_marker(body) {
+            if !dropped {
+                if let Some(last) = rows.last_mut() {
+                    let extra = tidy(body);
+                    if !extra.is_empty() {
+                        last.content = Some(match last.content.as_deref() {
+                            Some(c) if !c.is_empty() => format!("{c}\n{extra}"),
+                            _ => extra,
+                        });
+                    }
+                }
+            }
+            continue;
+        }
+
+        total += 1;
+        if rows.len() >= MAX_TEXT_ROWS {
+            dropped = true;
+            continue;
+        }
+
+        let (body, checked) = strip_leading_marks(body);
+        if checked {
+            checked_count += 1;
+        }
+        let (body, mut priority) = take_priority_marker(&body);
+        let pick = extract_dates(&body, today_date);
+        let (body, later_priority) = take_priority_marker(&pick.text);
+        priority = priority.or(later_priority);
+
+        let (title, content) = split_title_content(&body);
+        let start = pick.start.unwrap_or(today_date);
+        let end = pick.end.unwrap_or(start);
+        let error = if title.is_empty() {
+            Some(if pick.start.is_some() {
+                "这行只有日期，没有写要做什么".to_string()
+            } else {
+                "这行没有可用的计划名称".to_string()
+            })
+        } else {
+            None
+        };
+
+        rows.push(mark_row(
+            line_no,
+            title,
+            content.unwrap_or_default(),
+            String::new(),
+            start,
+            end,
+            priority.unwrap_or(2),
+            None,
+            error,
+            &existing,
+            &mut seen,
+        ));
+    }
+
+    if rows.is_empty() {
+        return Err(AppError(
+            "没解析出计划：每行至少要有几个字，标题行与分隔线会被跳过".into(),
+        ));
+    }
+    if dropped {
+        warnings.push(format!(
+            "一共 {total} 条，本次只读前 {MAX_TEXT_ROWS} 条，剩下的请分开导"
+        ));
+    }
+    if checked_count > 0 {
+        warnings.push(format!(
+            "有 {checked_count} 条打了勾（[x]），按「未开始」导入；导入后在列表里勾完成"
+        ));
+    }
+
+    Ok(ParsedFile {
+        file: TEXT_FILE_LABEL.to_string(),
+        sheet: None,
+        total,
+        rows,
+        warnings: trim_warnings(warnings),
+    })
+}
+
+#[tauri::command]
+pub fn plan_import_parse_text(db: State<Db>, text: String) -> CmdResult<ParsedFile> {
+    parse_text(db.inner(), &text)
 }
 
 fn human_size(bytes: u64) -> String {
@@ -1078,5 +1664,215 @@ mod tests {
         assert!(r.warnings.iter().any(|w| w.contains("只读前")));
         let _ = std::fs::remove_dir_all(dir);
         let _ = std::fs::remove_dir_all(p.parent().unwrap());
+    }
+
+    // ============ 文本 / Markdown 粘贴（P3） ============
+
+    fn text_rows(text: &str) -> Vec<ParsedRow> {
+        // 这几个用例并行跑，临时目录名要各自唯一
+        static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (db, dir) = temp_db(&format!("text-{n}"));
+        let r = parse_text(&db, text).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        r.rows
+    }
+
+    #[test]
+    fn text_parses_ten_bullet_lines() {
+        let mut s = String::from("# 本周打算\n\n");
+        for i in 1..=10 {
+            s.push_str(&format!("- 计划 {i} 2026-12-{:02}\n", i));
+        }
+        let (db, dir) = temp_db("text-ten");
+        let r = parse_text(&db, &s).unwrap();
+        assert_eq!(r.total, 10);
+        assert_eq!(r.rows.len(), 10);
+        assert!(r.rows.iter().all(|x| x.status == "ok"));
+        assert_eq!(r.rows[0].title, "计划 1");
+        assert!(r.rows.iter().all(|x| !x.title.contains("2026")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn text_skips_heading_rule_and_fence() {
+        let rows = text_rows("# 学习计划\n\n---\n```\n- 真的这一条\n```\n### 小结\n+ 第二条\n");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, "真的这一条");
+        assert_eq!(rows[1].title, "第二条");
+    }
+
+    #[test]
+    fn text_strips_date_range_from_title() {
+        let rows = text_rows("- 读完《资本论》第一卷 2026-12-01 ~ 2026-12-07\n");
+        assert_eq!(rows[0].title, "读完《资本论》第一卷");
+        assert_eq!(rows[0].start_date, "2026-12-01");
+        assert_eq!(rows[0].end_date, "2026-12-07");
+    }
+
+    #[test]
+    fn text_range_accepts_chinese_and_dash() {
+        for line in [
+            "- 背单词 2026-12-01 至 2026-12-05",
+            "- 背单词 2026-12-01-2026-12-05",
+            "- 背单词 2026-12-01～2026-12-05",
+        ] {
+            let rows = text_rows(line);
+            assert_eq!(rows[0].title, "背单词", "{line}");
+            assert_eq!(rows[0].start_date, "2026-12-01", "{line}");
+            assert_eq!(rows[0].end_date, "2026-12-05", "{line}");
+        }
+    }
+
+    #[test]
+    fn text_two_dates_without_separator_are_not_a_range() {
+        let rows = text_rows("- 上午复习 12/1 下午做题 12/5\n");
+        // 只吃掉第一个日期，第二个留在文字里
+        assert!(rows[0].title.contains("12/5"));
+        assert_eq!(rows[0].end_date, rows[0].start_date);
+    }
+
+    #[test]
+    fn text_priority_markers() {
+        let rows = text_rows("- 写周报 2026-12-05 [高]\n- 读书 2026-12-05 (低)\n- 复习 P0\n- 整理笔记 p2\n");
+        assert_eq!(rows[0].priority, 1);
+        assert_eq!(rows[0].title, "写周报");
+        assert_eq!(rows[1].priority, 3);
+        assert_eq!(rows[1].title, "读书");
+        assert_eq!(rows[2].priority, 1);
+        assert_eq!(rows[2].title, "复习");
+        assert_eq!(rows[3].priority, 3);
+        assert_eq!(rows[3].title, "整理笔记");
+    }
+
+    #[test]
+    fn text_splits_title_and_content() {
+        let rows = text_rows("- 读完《资本论》第一卷：第一章商品与货币 2026-12-01\n");
+        assert_eq!(rows[0].title, "读完《资本论》第一卷");
+        assert_eq!(rows[0].content.as_deref(), Some("第一章商品与货币"));
+        assert_eq!(rows[0].start_date, "2026-12-01");
+    }
+
+    #[test]
+    fn text_indented_line_appends_to_previous_content() {
+        let rows = text_rows("- 整理错题\n  只看错两遍以上的\n  按章节归类\n- 写周报\n");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            rows[0].content.as_deref(),
+            Some("只看错两遍以上的\n按章节归类")
+        );
+        assert_eq!(rows[1].title, "写周报");
+    }
+
+    #[test]
+    fn text_checkbox_is_stripped_and_reported() {
+        let (db, dir) = temp_db("text-check");
+        let r = parse_text(&db, "[ ] 未做的\n[x] 已做的\n- [X] 也做了\n").unwrap();
+        assert_eq!(r.rows.len(), 3);
+        assert!(r.rows.iter().all(|x| !x.title.starts_with('[')));
+        assert_eq!(r.rows[0].title, "未做的");
+        assert!(r.warnings.iter().any(|w| w.contains("打了勾")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn text_bare_date_rolls_to_next_year_when_long_past() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+        assert_eq!(
+            resolve_bare_date(12, 1, today),
+            NaiveDate::from_ymd_opt(2026, 12, 1)
+        );
+        assert_eq!(
+            resolve_bare_date(1, 5, today),
+            NaiveDate::from_ymd_opt(2027, 1, 5)
+        );
+        assert_eq!(
+            resolve_bare_date(11, 20, today),
+            NaiveDate::from_ymd_opt(2026, 11, 20)
+        );
+    }
+
+    #[test]
+    fn text_uses_today_when_no_date() {
+        let (db, dir) = temp_db("text-today");
+        let r = parse_text(&db, "- 没写日期的计划\n").unwrap();
+        assert_eq!(r.rows[0].start_date, today());
+        assert_eq!(r.rows[0].end_date, today());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn text_only_date_is_an_error_row() {
+        let rows = text_rows("- 2026-12-05\n");
+        assert_eq!(rows[0].status, "error");
+        assert!(rows[0].message.as_deref().unwrap().contains("只有日期"));
+    }
+
+    #[test]
+    fn text_caps_rows_at_max() {
+        let (db, dir) = temp_db("text-cap");
+        let mut s = String::new();
+        for i in 0..(MAX_TEXT_ROWS + 5) {
+            s.push_str(&format!("- 计划 {i}\n"));
+        }
+        let r = parse_text(&db, &s).unwrap();
+        assert_eq!(r.total, MAX_TEXT_ROWS as i64 + 5);
+        assert_eq!(r.rows.len(), MAX_TEXT_ROWS);
+        assert!(r.warnings.iter().any(|w| w.contains("只读前")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn text_empty_input_is_rejected() {
+        let (db, dir) = temp_db("text-empty");
+        assert!(parse_text(&db, "  \n\n").is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn text_sample_shown_in_ui_parses() {
+        // 与 PlanImportPage 里「填入示例」的内容保持一致
+        let rows = text_rows(
+            "# 本周打算\n\n- 读完《汇率的本质》第三章：汇率决定机制 12/1 ~ 12/7 [高]\n- 整理保险法第 16 条案例 12/2 (中)\n- [ ] 复盘上周复习错题 12/3 至 12/4\n  只看错两遍以上的题\n- 写一段周报小结 P2\n",
+        );
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0].title, "读完《汇率的本质》第三章");
+        assert_eq!(rows[0].content.as_deref(), Some("汇率决定机制"));
+        assert_eq!(rows[0].priority, 1);
+        assert!(rows[0].start_date.ends_with("-12-01"));
+        assert!(rows[0].end_date.ends_with("-12-07"));
+        assert_eq!(rows[1].title, "整理保险法第 16 条案例");
+        assert_eq!(rows[1].priority, 2);
+        assert_eq!(rows[2].title, "复盘上周复习错题");
+        assert_eq!(rows[2].content.as_deref(), Some("只看错两遍以上的题"));
+        assert_eq!(rows[3].title, "写一段周报小结");
+        assert_eq!(rows[3].priority, 3);
+        assert!(rows.iter().all(|x| x.status == "ok"));
+    }
+
+    #[test]
+    fn text_import_marks_source_and_undoes() {
+        let (db, dir) = temp_db("text-commit");
+        let r = parse_text(&db, "- 读完第三章 2026-12-01 ~ 2026-12-03\n- 整理笔记\n").unwrap();
+        let inputs = r
+            .rows
+            .iter()
+            .map(|x| ImportRowInput {
+                title: x.title.clone(),
+                content: x.content.clone(),
+                start_date: Some(x.start_date.clone()),
+                end_date: Some(x.end_date.clone()),
+                priority: Some(x.priority),
+                note: None,
+            })
+            .collect();
+        let done = commit(&db, &r.file, None, inputs).unwrap();
+        assert_eq!(done.imported, 2);
+        assert_eq!(done.source, "text");
+
+        assert_eq!(undo(&db, &done.batch_id).unwrap(), 2);
+        let left = crate::commands::plan::list_plans(&db, None, None, None, None, None).unwrap();
+        assert!(left.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

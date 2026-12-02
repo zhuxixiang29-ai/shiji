@@ -1,6 +1,6 @@
 # 拾级
 
-单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的学习计划（支持 CSV / Excel 批量导入）；另含按日期归档的日记与固定四段式周报（本地存储，不接大模型）。
+单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的学习计划（支持 CSV / Excel 与粘贴清单批量导入）；另含按日期归档的日记与固定四段式周报（本地存储，不接大模型）。
 
 技术栈：Tauri 2 + React 19 + TypeScript + SQLite（rusqlite）。笔记正文不进平台，外接 Obsidian vault 双向读写。
 
@@ -52,7 +52,7 @@ src/lib/ai.ts           AI 增强层，默认关闭；请求走 Rust，key 在�
 src/lib/date.ts         本地日期与「周一至周日」周计算
 src/pages/TodayPage.tsx 首页：今日计划、今日复习、路径下一步、今日摘要
 src/pages/PlansPage.tsx 计划中心：筛选、按周分组、行内改状态
-src/pages/PlanImportPage.tsx 批量导入：选文件 → 预览修正 → 提交，10 秒内可整批撤销
+src/pages/PlanImportPage.tsx 批量导入：选文件或粘贴清单 → 预览修正 → 提交，10 秒内可整批撤销
 src/components/plan/    计划行与新建/编辑对话框
 src/pages/ReviewPage.tsx 复习中心：队列、建卡、暂停、撤销
 src/pages/DiaryPage.tsx 日记编辑（一天多条、学习/工作/生活分区、自动保存）
@@ -66,7 +66,7 @@ src-tauri/src/commands/ai.rs      DeepSeek/OpenAI 兼容流式补全与取消
 src-tauri/src/commands/diary.rs  日记读写与列表
 src-tauri/src/commands/weekly.rs 周数据汇总与周报生成/保存/列表
 src-tauri/src/commands/plan.rs  计划 CRUD、状态流转、周次推导、统计
-src-tauri/src/commands/plan_import.rs  CSV/Excel 解析（编码、表头别名、日期与优先级归一）、批量提交与撤销
+src-tauri/src/commands/plan_import.rs  CSV/Excel 与粘贴文本解析（编码、表头别名、行内日期、优先级归一）、批量提交与撤销
 src-tauri/src/dates.rs  本地日历日与周一/周日计算（计划与周报共用）
 src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 ```

@@ -565,6 +565,10 @@ export interface ImportCommit {
 export const planImportParse = (path: string) =>
   invoke<ImportParse>("plan_import_parse", { path });
 
+/** 粘贴文本解析：一行一条，去掉列表标记与行内日期，之后与文件导入走同一套预览与提交 */
+export const planImportParseText = (text: string) =>
+  invoke<ImportParse>("plan_import_parse_text", { text });
+
 export const planImportCommit = (input: {
   file: string;
   sheet: string | null;

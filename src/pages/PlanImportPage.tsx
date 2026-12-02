@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, CheckCircle2, FileUp, Trash2, Undo2, XCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ClipboardPaste,
+  FileUp,
+  Trash2,
+  Undo2,
+  XCircle,
+} from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ErrorState } from "../components/ui/ErrorState";
@@ -14,6 +22,7 @@ import {
   PLAN_PRIORITY_LABEL,
   planImportCommit,
   planImportParse,
+  planImportParseText,
   planImportUndo,
 } from "../lib/ipc";
 
@@ -23,7 +32,7 @@ interface DraftRow extends ImportRow {
   include: boolean;
 }
 
-const STEP_TITLE = ["选择文件", "预览修正", "导入结果"];
+const STEP_TITLE = ["选出条目", "预览修正", "导入结果"];
 
 const STATUS_LABEL: Record<ImportRowStatus, string> = {
   ok: "可导入",
@@ -37,15 +46,25 @@ const STATUS_COLOR: Record<ImportRowStatus, string> = {
   error: "var(--color-danger)",
 };
 
+const TEXT_SAMPLE = `# 本周打算
+
+- 读完《汇率的本质》第三章：汇率决定机制 12/1 ~ 12/7 [高]
+- 整理保险法第 16 条案例 12/2 (中)
+- [ ] 复盘上周复习错题 12/3 至 12/4
+  只看错两遍以上的题
+- 写一段周报小结 P2`;
+
 const SAMPLE = `计划名称,学习内容,开始日期,截止日期,优先级,备注
 读完《汇率的本质》,第三章 + 课后题,2026-12-01,2026-12-07,高,周三前交笔记
 整理保险法第 16 条案例,如实告知义务的两个判例,2026-12-02,2026-12-02,中,
 复盘上周复习错题,,2026-12-03,2026-12-04,低,只做错两遍以上的`;
 
-/** 计划批量导入：选文件 → 预览修正 → 单事务提交，10 秒内可整批撤销。 */
+/** 计划批量导入：选文件或粘贴清单 → 预览修正 → 单事务提交，10 秒内可整批撤销。 */
 export default function PlanImportPage() {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
+  const [mode, setMode] = useState<"file" | "text">("file");
+  const [text, setText] = useState("");
   const [parsing, setParsing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,28 +77,45 @@ export default function PlanImportPage() {
   // 解析时判定重复的 (标题|开始日) 组合：用户改动后仍按这套判定
   const dupKeys = useRef<Set<string>>(new Set());
 
-  const parsePath = useCallback(async (path: string) => {
+  const applyParsed = useCallback((r: ImportParse) => {
+    dupKeys.current = new Set(
+      r.rows.filter((x) => x.status === "warn").map((x) => `${x.title}|${x.start_date}`)
+    );
+    setParsed(r);
+    setDrafts(r.rows.map((x, i) => ({ ...x, key: i, include: x.status === "ok" })));
+    setResult(null);
+    setUndone(null);
+    setStep(1);
+  }, []);
+
+  const parsePath = useCallback(
+    async (path: string) => {
+      setParsing(true);
+      setError(null);
+      try {
+        applyParsed(await planImportParse(path));
+      } catch (e) {
+        setError(String(e));
+        setStep(0);
+      } finally {
+        setParsing(false);
+      }
+    },
+    [applyParsed]
+  );
+
+  const parsePasted = useCallback(async () => {
     setParsing(true);
     setError(null);
     try {
-      const r = await planImportParse(path);
-      dupKeys.current = new Set(
-        r.rows.filter((x) => x.status === "warn").map((x) => `${x.title}|${x.start_date}`)
-      );
-      setParsed(r);
-      setDrafts(
-        r.rows.map((x, i) => ({ ...x, key: i, include: x.status === "ok" }))
-      );
-      setResult(null);
-      setUndone(null);
-      setStep(1);
+      applyParsed(await planImportParseText(text));
     } catch (e) {
       setError(String(e));
       setStep(0);
     } finally {
       setParsing(false);
     }
-  }, []);
+  }, [applyParsed, text]);
 
   // 拖拽入窗：只接第一个文件，路径交给后端解析
   const parseRef = useRef(parsePath);
@@ -94,7 +130,10 @@ export default function PlanImportPage() {
         } else if (p.type === "drop") {
           setDragOver(false);
           const path = p.paths[0];
-          if (path) void parseRef.current(path);
+          if (path) {
+            setMode("file");
+            void parseRef.current(path);
+          }
         } else {
           setDragOver(false);
         }
@@ -234,7 +273,7 @@ export default function PlanImportPage() {
           </Button>
           <h2 className="riso-title">批量导入</h2>
         </div>
-        <span className="muted">CSV / Excel 一次导入多行，导入前能逐行改</span>
+        <span className="muted">CSV / Excel 或直接粘贴清单，导入前能逐行改</span>
       </header>
 
       <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>
@@ -257,84 +296,188 @@ export default function PlanImportPage() {
 
       {step === 0 && (
         <>
-          <Card
-            style={{
-              borderStyle: dragOver ? "solid" : "dashed",
-              borderColor: dragOver ? "var(--color-accent)" : "var(--color-border-default)",
-              textAlign: "center",
-              padding: "var(--space-6)",
-            }}
-          >
-            <FileUp size={32} aria-hidden />
-            <h3 style={{ marginTop: "var(--space-3)" }}>
-              {parsing ? "正在读文件…" : "把表格拖进来，或者选一个文件"}
-            </h3>
-            <p className="muted" style={{ marginTop: "var(--space-2)" }}>
-              CSV / TSV / Excel（xlsx、xls、ods）· 单个文件不超过 5 MB · 最多 500 行
-            </p>
-            <div
-              style={{
-                marginTop: "var(--space-4)",
-                display: "flex",
-                gap: "var(--space-3)",
-                justifyContent: "center",
-              }}
+          <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+            <Button
+              variant={mode === "file" ? "primary" : "ghost"}
+              onClick={() => setMode("file")}
             >
-              <Button variant="primary" onClick={() => void pick()} disabled={parsing}>
-                <FileUp size={16} aria-hidden />
-                选择文件
-              </Button>
-            </div>
-          </Card>
+              <FileUp size={16} aria-hidden />
+              从文件导入
+            </Button>
+            <Button
+              variant={mode === "text" ? "primary" : "ghost"}
+              onClick={() => setMode("text")}
+            >
+              <ClipboardPaste size={16} aria-hidden />
+              粘贴清单
+            </Button>
+          </div>
 
-          <Card>
-            <div className="page-header">
-              <h3>表格要有哪几列</h3>
-              <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-                列序可以换，认得中英文表头
-              </span>
-            </div>
-            <div
-              style={{
-                marginTop: "var(--space-3)",
-                display: "grid",
-                gap: "var(--space-2)",
-                fontSize: "var(--font-size-sm)",
-              }}
-            >
-              {[
-                ["计划名称", "必填，映射到标题"],
-                ["学习内容", "选填，导入后可查看"],
-                ["开始日期", "选填，留空 = 今天"],
-                ["截止日期", "选填，留空 = 开始日期"],
-                ["优先级", "选填，高/中/低、1/2/3、P0/P1/P2 都认"],
-                ["备注", "选填"],
-              ].map(([name, desc]) => (
-                <div key={name} style={{ display: "flex", gap: "var(--space-3)" }}>
-                  <strong style={{ minWidth: "6em" }}>{name}</strong>
-                  <span className="muted">{desc}</span>
+          {mode === "file" ? (
+            <>
+              <Card
+                style={{
+                  borderStyle: dragOver ? "solid" : "dashed",
+                  borderColor: dragOver ? "var(--color-accent)" : "var(--color-border-default)",
+                  textAlign: "center",
+                  padding: "var(--space-6)",
+                }}
+              >
+                <FileUp size={32} aria-hidden />
+                <h3 style={{ marginTop: "var(--space-3)" }}>
+                  {parsing ? "正在读文件…" : "把表格拖进来，或者选一个文件"}
+                </h3>
+                <p className="muted" style={{ marginTop: "var(--space-2)" }}>
+                  CSV / TSV / Excel（xlsx、xls、ods）· 单个文件不超过 5 MB · 最多 500 行
+                </p>
+                <div
+                  style={{
+                    marginTop: "var(--space-4)",
+                    display: "flex",
+                    gap: "var(--space-3)",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Button variant="primary" onClick={() => void pick()} disabled={parsing}>
+                    <FileUp size={16} aria-hidden />
+                    选择文件
+                  </Button>
                 </div>
-              ))}
-            </div>
-            <p className="muted" style={{ marginTop: "var(--space-4)", fontSize: "var(--font-size-sm)" }}>
-              日期认 2026-12-01、2026/12/1、2026年12月1日、12/1/2026 和 Excel 日期单元格。
-              CSV 用 UTF-8 或 GBK 都行。
-            </p>
-            <pre
-              style={{
-                marginTop: "var(--space-3)",
-                padding: "var(--space-3)",
-                background: "var(--color-bg-base)",
-                border: "var(--border-width) solid var(--color-border-default)",
-                borderRadius: "var(--radius-sm)",
-                overflowX: "auto",
-                fontFamily: "var(--font-mono)",
-                fontSize: "var(--font-size-xs)",
-              }}
-            >
-              {SAMPLE}
-            </pre>
-          </Card>
+              </Card>
+
+              <Card>
+                <div className="page-header">
+                  <h3>表格要有哪几列</h3>
+                  <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                    列序可以换，认得中英文表头
+                  </span>
+                </div>
+                <div
+                  style={{
+                    marginTop: "var(--space-3)",
+                    display: "grid",
+                    gap: "var(--space-2)",
+                    fontSize: "var(--font-size-sm)",
+                  }}
+                >
+                  {[
+                    ["计划名称", "必填，映射到标题"],
+                    ["学习内容", "选填，导入后可查看"],
+                    ["开始日期", "选填，留空 = 今天"],
+                    ["截止日期", "选填，留空 = 开始日期"],
+                    ["优先级", "选填，高/中/低、1/2/3、P0/P1/P2 都认"],
+                    ["备注", "选填"],
+                  ].map(([name, desc]) => (
+                    <div key={name} style={{ display: "flex", gap: "var(--space-3)" }}>
+                      <strong style={{ minWidth: "6em" }}>{name}</strong>
+                      <span className="muted">{desc}</span>
+                    </div>
+                  ))}
+                </div>
+                <p
+                  className="muted"
+                  style={{ marginTop: "var(--space-4)", fontSize: "var(--font-size-sm)" }}
+                >
+                  日期认 2026-12-01、2026/12/1、2026年12月1日、12/1/2026 和 Excel 日期单元格。
+                  CSV 用 UTF-8 或 GBK 都行。
+                </p>
+                <pre
+                  style={{
+                    marginTop: "var(--space-3)",
+                    padding: "var(--space-3)",
+                    background: "var(--color-bg-base)",
+                    border: "var(--border-width) solid var(--color-border-default)",
+                    borderRadius: "var(--radius-sm)",
+                    overflowX: "auto",
+                    fontFamily: "var(--font-mono)",
+                    fontSize: "var(--font-size-xs)",
+                  }}
+                >
+                  {SAMPLE}
+                </pre>
+              </Card>
+            </>
+          ) : (
+            <>
+              <Card>
+                <div className="page-header">
+                  <h3>把清单粘进来</h3>
+                  <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                    <span className="num">{text.length}</span> 字 · 最多 200 条
+                  </span>
+                </div>
+                <textarea
+                  className="textarea"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder={TEXT_SAMPLE}
+                  rows={12}
+                  aria-label="粘贴计划清单"
+                  style={{
+                    marginTop: "var(--space-3)",
+                    width: "100%",
+                    fontFamily: "var(--font-mono)",
+                    fontSize: "var(--font-size-sm)",
+                    lineHeight: 1.7,
+                    resize: "vertical",
+                  }}
+                />
+                <div
+                  style={{
+                    marginTop: "var(--space-3)",
+                    display: "flex",
+                    gap: "var(--space-2)",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <Button
+                    variant="primary"
+                    onClick={() => void parsePasted()}
+                    disabled={parsing || !text.trim()}
+                  >
+                    {parsing ? "正在解析…" : "解析这段文本"}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setText(TEXT_SAMPLE)} disabled={parsing}>
+                    填入示例
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => setText("")}
+                    disabled={parsing || text.length === 0}
+                  >
+                    清空粘贴框
+                  </Button>
+                </div>
+              </Card>
+
+              <Card>
+                <div className="page-header">
+                  <h3>怎么放才能认出来</h3>
+                  <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                    一行一条，Markdown 列表直接粘
+                  </span>
+                </div>
+                <ul
+                  className="muted"
+                  style={{
+                    marginTop: "var(--space-3)",
+                    paddingLeft: "var(--space-4)",
+                    fontSize: "var(--font-size-sm)",
+                    display: "grid",
+                    gap: "var(--space-2)",
+                  }}
+                >
+                  <li>行首的 - 、* 、1. 、[ ] 、&gt; 会被去掉，勾选过的不影响导入。</li>
+                  <li>
+                    行内日期认 2026-12-01、12/1、12月1日；两个日期用 ~ 、- 、至 连起来算一段起止。
+                  </li>
+                  <li>行尾写 [高]、(中)、P0 会变成优先级，没写的按「中」。</li>
+                  <li>冒号前面作标题，后面作内容；缩进两格的行接到上一条内容里。</li>
+                  <li># 标题、--- 分隔线、空行、代码块围栏都会跳过，不当成计划。</li>
+                </ul>
+              </Card>
+            </>
+          )}
         </>
       )}
 
@@ -353,8 +496,12 @@ export default function PlanImportPage() {
                 </span>
               </div>
               <div style={{ display: "flex", gap: "var(--space-2)" }}>
-                <Button variant="ghost" onClick={() => void pick()} disabled={busy || parsing}>
-                  换一个文件
+                <Button
+                  variant="ghost"
+                  onClick={() => (mode === "text" ? restart() : void pick())}
+                  disabled={busy || parsing}
+                >
+                  {mode === "text" ? "重新粘贴" : "换一个文件"}
                 </Button>
                 <Button
                   variant="primary"
