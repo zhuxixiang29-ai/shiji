@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "拾级默认权限：最小声明，vault/导入目录在运行时由用户选择后动态授权",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "fs:default",
+    "notification:default"
+  ]
+}

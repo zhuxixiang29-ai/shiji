@@ -1,0 +1,56 @@
+import { useEffect } from "react";
+import { HashRouter, NavLink, Route, Routes } from "react-router-dom";
+import { CalendarCheck, Map, Sprout, Settings } from "lucide-react";
+import TodayPage from "./pages/TodayPage";
+import PathsPage from "./pages/PathsPage";
+import SkillsPage from "./pages/SkillsPage";
+import SettingsPage from "./pages/SettingsPage";
+import { useThemeStore } from "./theme/useTheme";
+
+const NAV = [
+  { to: "/", label: "今日", icon: CalendarCheck },
+  { to: "/paths", label: "路径", icon: Map },
+  { to: "/skills", label: "技能", icon: Sprout },
+  { to: "/settings", label: "设置", icon: Settings },
+];
+
+export default function App() {
+  useEffect(() => {
+    useThemeStore.getState().init();
+  }, []);
+
+  return (
+    <HashRouter>
+      <div className="app-shell">
+        <aside className="app-nav">
+          <div className="app-brand">
+            <h1 className="riso-title">拾级</h1>
+          </div>
+          <nav aria-label="主导航">
+            {NAV.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === "/"}
+                className={({ isActive }) =>
+                  isActive ? "nav-link nav-link-active" : "nav-link"
+                }
+              >
+                <Icon size={18} strokeWidth={2} aria-hidden />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          </nav>
+        </aside>
+        <main className="app-main">
+          <Routes>
+            <Route path="/" element={<TodayPage />} />
+            <Route path="/paths" element={<PathsPage />} />
+            <Route path="/skills" element={<SkillsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Routes>
+        </main>
+      </div>
+    </HashRouter>
+  );
+}

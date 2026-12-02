@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+.devdata
+
+# Rust
+src-tauri/target
+src-tauri/gen/schemas
+
+# 生成产物（由 scripts/build-theme.mjs 生成）
+src/styles/tokens.css
