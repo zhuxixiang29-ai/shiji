@@ -312,6 +312,8 @@ export const weeklyReportSave = (weekStart: string, sections: ReportSections) =>
     issues: sections.issues,
     nextPlan: sections.next_plan,
   });
+export const weeklyReportList = (keyword?: string) =>
+  invoke<WeeklyReport[]>("weekly_report_list", { keyword: keyword ?? null });
 
 // ============ import ============
 

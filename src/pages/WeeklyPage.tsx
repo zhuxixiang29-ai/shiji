@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Dialog } from "../components/ui/Dialog";
@@ -33,9 +34,17 @@ const SECTION_FIELDS: { key: keyof ReportSections; label: string; rows: number }
 
 /** 周报页：罗列本周数据，并按固定四段式生成可编辑初稿。 */
 export default function WeeklyPage() {
-  const [weekStart, setWeekStart] = useState(() => mondayOf(toDateString(new Date())));
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryWeek = searchParams.get("week");
+  const [weekStart, setWeekStart] = useState(() =>
+    queryWeek && /^\d{4}-\d{2}-\d{2}$/.test(queryWeek)
+      ? mondayOf(queryWeek)
+      : mondayOf(toDateString(new Date())),
+  );
   const [data, setData] = useState<WeeklyData | null>(null);
   const [report, setReport] = useState<WeeklyReport | null>(null);
+  const [previousReport, setPreviousReport] = useState<WeeklyReport | null>(null);
   const [sections, setSections] = useState<ReportSections>(EMPTY_SECTIONS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -48,13 +57,15 @@ export default function WeeklyPage() {
     setError(null);
     setReportError(null);
     try {
-      const [next, saved] = await Promise.all([
+      const [next, saved, previous] = await Promise.all([
         weeklyData(target),
         weeklyReportGet(target).catch(() => null),
+        weeklyReportGet(shiftDate(mondayOf(target), -7)).catch(() => null),
       ]);
       setData(next);
       setWeekStart(next.week_start);
       setReport(saved);
+      setPreviousReport(previous);
       setSections(
         saved
           ? {
@@ -72,6 +83,14 @@ export default function WeeklyPage() {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (queryWeek && /^\d{4}-\d{2}-\d{2}$/.test(queryWeek)) {
+      const monday = mondayOf(queryWeek);
+      if (monday !== weekStart) setWeekStart(monday);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryWeek]);
 
   useEffect(() => {
     void load(weekStart);
@@ -142,7 +161,12 @@ export default function WeeklyPage() {
     <div className="page">
       <header className="page-header">
         <h2 className="riso-title">周报</h2>
-        <span className="muted">{prettyWeek(weekStart)}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+          <span className="muted">{prettyWeek(weekStart)}</span>
+          <Button variant="ghost" onClick={() => navigate("/history")}>
+            查看历史周报
+          </Button>
+        </div>
       </header>
 
       <Card>
@@ -237,6 +261,58 @@ export default function WeeklyPage() {
                   />
                 </div>
               ))}
+            </div>
+          </Card>
+
+          <Card>
+            <div className="page-header">
+              <h3>上一周对比</h3>
+              <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                {previousReport ? prettyWeek(previousReport.week_start) : "上一周暂无周报"}
+              </span>
+            </div>
+            <div style={{ marginTop: "var(--space-3)" }}>
+              {previousReport ? (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "var(--space-4)",
+                  }}
+                >
+                  <div>
+                    <h4>本周</h4>
+                    {SECTION_FIELDS.map((field) => (
+                      <div key={field.key} style={{ marginTop: "var(--space-3)" }}>
+                        <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                          {field.label}
+                        </p>
+                        <p style={{ whiteSpace: "pre-wrap", marginTop: "var(--space-1)" }}>
+                          {sections[field.key] || "（空）"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  <div>
+                    <h4>上一周</h4>
+                    {SECTION_FIELDS.map((field) => (
+                      <div key={field.key} style={{ marginTop: "var(--space-3)" }}>
+                        <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                          {field.label}
+                        </p>
+                        <p style={{ whiteSpace: "pre-wrap", marginTop: "var(--space-1)" }}>
+                          {previousReport[field.key] || "（空）"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <EmptyState
+                  title="暂无上一周周报"
+                  description="切换到上一周生成周报后，回到本周即可并排对比"
+                />
+              )}
             </div>
           </Card>
 

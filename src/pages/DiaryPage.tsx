@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
@@ -20,7 +21,12 @@ const STATUS_LABEL: Record<SaveStatus, string> = {
 
 /** 日记编辑页：一天一篇，纯文本分段，停止输入后自动保存。 */
 export default function DiaryPage() {
-  const [date, setDate] = useState(() => toDateString(new Date()));
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryDate = searchParams.get("date");
+  const [date, setDate] = useState(() =>
+    queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate) ? queryDate : toDateString(new Date()),
+  );
   const [content, setContent] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [status, setStatus] = useState<SaveStatus>("loading");
@@ -36,6 +42,12 @@ export default function DiaryPage() {
   useEffect(() => {
     dateRef.current = date;
   }, [date]);
+
+  useEffect(() => {
+    if (queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate) && queryDate !== dateRef.current) {
+      setDate(queryDate);
+    }
+  }, [queryDate]);
 
   // 同一日期的保存串行执行，避免防抖与切日期时产生并发覆盖。
   const enqueueSave = useCallback((targetDate: string, text: string, nextTags: string[]) => {
@@ -132,7 +144,12 @@ export default function DiaryPage() {
     <div className="page">
       <header className="page-header">
         <h2 className="riso-title">日记</h2>
-        <span className="muted">{prettyDate(date)}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+          <span className="muted">{prettyDate(date)}</span>
+          <Button variant="ghost" onClick={() => navigate("/history")}>
+            查看历史日记
+          </Button>
+        </div>
       </header>
 
       <Card>

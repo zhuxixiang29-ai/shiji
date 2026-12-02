@@ -1,6 +1,6 @@
 # 拾级
 
-单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图。
+单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图；另含按日期归档的日记与固定四段式周报（本地存储，不接大模型）。
 
 技术栈：Tauri 2 + React 19 + TypeScript + SQLite（rusqlite）。笔记正文不进平台，外接 Obsidian vault 双向读写。
 
@@ -30,7 +30,7 @@ npm run tauri build
 npm run build:theme     # theme.json → src/styles/tokens.css
 npm run lint:tokens     # 扫描组件内联硬编码色值/字号/圆角
 npm run lint:copy       # 按钮文案「动词+宾语」审阅
-cd src-tauri && cargo test   # SM-2、frontmatter、导入事务
+cd src-tauri && cargo test   # SM-2、frontmatter、导入事务、日记/周报
 ```
 
 ## 结构
@@ -40,7 +40,13 @@ theme.json              视觉唯一真源（riso 三态主题），改这里不
 scripts/build-theme.mjs 生成 tokens.css
 src/lib/ipc.ts          前后端唯一调用入口（类型安全封装）
 src/lib/ai.ts           AI 增强层，默认关闭，关闭时零网络请求
+src/lib/date.ts         本地日期与「周一至周日」周计算
+src/pages/DiaryPage.tsx 日记编辑（自动保存、按日期归档）
+src/pages/WeeklyPage.tsx 周数据罗列、四段式初稿、上一周对比
+src/pages/HistoryPage.tsx 日记/周报历史与搜索
 src-tauri/migrations/   SQLite 迁移（PRAGMA user_version 版本化）
+src-tauri/src/commands/diary.rs  日记读写与列表
+src-tauri/src/commands/weekly.rs 周数据汇总与周报生成/保存/列表
 src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 ```
 
@@ -49,6 +55,7 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 - SQLite：应用数据目录 `shiji.db`（macOS: `~/Library/Application Support/cn.shiji.app/`）
 - 笔记正文：你自己的 Obsidian vault，由设置页选择目录
 - API Key：仅存本机 SQLite `Setting` 表
+- 日记与周报：仅存本机 `shiji.db` 的 `Diary` / `WeeklyReport` 表，不对外分享、不接大模型
 
 ## 设计约束
 

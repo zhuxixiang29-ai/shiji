@@ -58,6 +58,7 @@ pub fn run() {
             commands::weekly::weekly_report_generate,
             commands::weekly::weekly_report_reset,
             commands::weekly::weekly_report_save,
+            commands::weekly::weekly_report_list,
             commands::import::import_files,
             commands::import::import_cancel,
             commands::import::import_records,

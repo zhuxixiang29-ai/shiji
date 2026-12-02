@@ -472,6 +472,49 @@ pub fn weekly_report_save(
     )
 }
 
+fn query_all_reports(conn: &rusqlite::Connection) -> CmdResult<Vec<WeeklyReport>> {
+    let mut stmt = conn.prepare(
+        "SELECT week_start, week_end, completed, highlights, issues, next_plan,
+                source_snapshot, generated_at, updated_at
+         FROM WeeklyReport ORDER BY week_start DESC",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(WeeklyReport {
+            week_start: r.get(0)?,
+            week_end: r.get(1)?,
+            completed: r.get(2)?,
+            highlights: r.get(3)?,
+            issues: r.get(4)?,
+            next_plan: r.get(5)?,
+            source_snapshot: r.get(6)?,
+            generated_at: r.get(7)?,
+            updated_at: r.get(8)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn list_reports(db: &Db, keyword: Option<String>) -> CmdResult<Vec<WeeklyReport>> {
+    let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    let mut rows = query_all_reports(&conn)?;
+    if let Some(k) = keyword {
+        let needle = k.trim().to_lowercase();
+        if !needle.is_empty() {
+            rows.retain(|r| {
+                [&r.completed, &r.highlights, &r.issues, &r.next_plan]
+                    .iter()
+                    .any(|s| s.to_lowercase().contains(&needle))
+            });
+        }
+    }
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn weekly_report_list(db: State<Db>, keyword: Option<String>) -> CmdResult<Vec<WeeklyReport>> {
+    list_reports(db.inner(), keyword)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -643,6 +686,20 @@ mod tests {
         let reset = generate_report(&db, &monday, true).unwrap();
         assert!(reset.completed.contains("完成【统计课程】里程碑：完成第一章"));
         assert_ne!(reset.completed, "手写完成项");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn report_list_filters_by_keyword() {
+        let (db, dir) = temp_db("list");
+        let monday = seed_report_data(&db);
+        generate_report(&db, &monday, false).unwrap();
+        let all = list_reports(&db, None).unwrap();
+        assert_eq!(all.len(), 1);
+        let matched = list_reports(&db, Some("复习算法".into())).unwrap();
+        assert_eq!(matched.len(), 1);
+        let missed = list_reports(&db, Some("不存在的词".into())).unwrap();
+        assert!(missed.is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 }
