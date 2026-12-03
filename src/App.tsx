@@ -7,12 +7,14 @@ import {
   Layers,
   ListTodo,
   NotebookPen,
+  Timer as TimerIcon,
   Map,
   Sprout,
   Settings,
 } from "lucide-react";
 import TodayPage from "./pages/TodayPage";
 import PlansPage from "./pages/PlansPage";
+import TimerPage from "./pages/TimerPage";
 import PlanImportPage from "./pages/PlanImportPage";
 import ReviewPage from "./pages/ReviewPage";
 import DiaryPage from "./pages/DiaryPage";
@@ -26,6 +28,7 @@ import { useThemeStore } from "./theme/useTheme";
 const NAV = [
   { to: "/", label: "今日", icon: CalendarCheck },
   { to: "/plans", label: "计划", icon: ListTodo },
+  { to: "/timer", label: "专注", icon: TimerIcon },
   { to: "/review", label: "复习", icon: Layers },
   { to: "/diary", label: "日记", icon: NotebookPen },
   { to: "/weekly", label: "周报", icon: CalendarRange },
@@ -67,6 +70,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<TodayPage />} />
             <Route path="/plans" element={<PlansPage />} />
+            <Route path="/timer" element={<TimerPage />} />
             <Route path="/plans/import" element={<PlanImportPage />} />
             <Route path="/review" element={<ReviewPage />} />
             <Route path="/diary" element={<DiaryPage />} />

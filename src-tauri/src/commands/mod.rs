@@ -9,6 +9,7 @@ pub mod review;
 pub mod settings;
 pub mod skill;
 pub mod study;
+pub mod timer;
 pub mod today;
 pub mod vault;
 pub mod vault_sync;

@@ -392,3 +392,32 @@ time {
 .text-accent {
   color: var(--color-accent-text);
 }
+
+/* 番茄钟：大字走 Token，不写死像素；表格数字等宽避免跳动 */
+.timer-display {
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size-xxl) * 2);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-face {
+  text-align: center;
+  padding: var(--space-5) 0 var(--space-3);
+}
+
+.timer-record {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-width) solid var(--color-border-default);
+  flex-wrap: wrap;
+}
+
+.timer-record:last-child {
+  border-bottom: none;
+}
+

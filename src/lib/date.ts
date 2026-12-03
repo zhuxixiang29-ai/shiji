@@ -70,3 +70,22 @@ export function weekGroupLabel(weekStart: string): string {
 export function planRange(start: string, end: string): string {
   return start === end ? shortDate(start) : `${shortDate(start)} ~ ${shortDate(end)}`;
 }
+
+/** 带本地时区偏移的 RFC3339，后端按本地日期归日，不能用 toISOString（会变成 UTC）。 */
+export function toLocalIsoString(d: Date): string {
+  const pad = (n: number) => `${n}`.padStart(2, "0");
+  const offset = -d.getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  const abs = Math.abs(offset);
+  return (
+    `${toDateString(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` +
+    `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+  );
+}
+
+/** `2026-12-03T09:05:00+08:00` → `09:05` */
+export function clockOf(iso: string): string {
+  const m = iso.match(/T(\d{2}:\d{2})/);
+  return m ? m[1] : iso.slice(11, 16);
+}
+

@@ -761,6 +761,24 @@ fn collect_trash(conn: &Connection) -> CmdResult<Vec<TrashItem>> {
         push("plan", "计划", id, title, range, at);
     }
 
+    let mut stmt = conn.prepare(
+        "SELECT id, COALESCE(NULLIF(plan_title, ''), '自由专注'),
+                mode || ' · ' || duration || ' 分钟', deleted_at
+         FROM TimerRecord WHERE deleted_at IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
+        ))
+    })?;
+    for row in rows {
+        let (id, title, subtitle, at) = row?;
+        push("timer", "专注记录", id, title, subtitle, at);
+    }
+
     out.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
     Ok(out)
 }
@@ -784,6 +802,7 @@ fn table_of(entity: &str) -> CmdResult<(&'static str, &'static str)> {
         "diary" => Ok(("Diary", "日记")),
         "weekly" => Ok(("WeeklyReport", "周报")),
         "plan" => Ok(("Plan", "计划")),
+        "timer" => Ok(("TimerRecord", "专注记录")),
         other => Err(AppError(format!("未知的回收站类型：{other}"))),
     }
 }

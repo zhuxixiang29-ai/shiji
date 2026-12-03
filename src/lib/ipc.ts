@@ -329,7 +329,8 @@ export type TrashEntity =
   | "review"
   | "diary"
   | "weekly"
-  | "plan";
+  | "plan"
+  | "timer";
 
 export interface TrashItem {
   entity: TrashEntity;
@@ -549,6 +550,73 @@ export const planSetStatus = (id: number, status: PlanStatus) =>
   invoke<Plan>("plan_set_status", { id, status });
 export const planDelete = (id: number) => invoke<void>("plan_delete", { id });
 export const planStats = () => invoke<PlanStats>("plan_stats");
+
+// ============ 番茄钟（0.4.0） ============
+
+/** focus 专注 / rest 休息 */
+export type TimerMode = "focus" | "rest";
+
+export interface TimerRecord {
+  id: number;
+  plan_id: number | null;
+  /** 绑定计划时的标题快照，计划删了也能看懂这条记录做了什么 */
+  plan_title: string | null;
+  start_time: string;
+  end_time: string;
+  /** 分钟 */
+  duration: number;
+  mode: TimerMode;
+  note: string | null;
+  created_at: string;
+}
+
+export interface TimerInput {
+  start_time: string;
+  end_time: string;
+  duration: number;
+  mode: TimerMode;
+  plan_id?: number | null;
+  note?: string | null;
+}
+
+export interface TimerDay {
+  date: string;
+  minutes: number;
+  count: number;
+}
+
+export interface TimerStats {
+  from: string;
+  to: string;
+  focus_count: number;
+  focus_minutes: number;
+  rest_count: number;
+  rest_minutes: number;
+  days: TimerDay[];
+}
+
+export const TIMER_MODE_LABEL: Record<TimerMode, string> = {
+  focus: "专注",
+  rest: "休息",
+};
+
+export const timerRecordCreate = (input: TimerInput) =>
+  invoke<TimerRecord>("timer_record_create", { input });
+
+export const timerRecordList = (query: { date?: string | null; limit?: number | null } = {}) =>
+  invoke<TimerRecord[]>("timer_record_list", {
+    date: query.date ?? null,
+    limit: query.limit ?? null,
+  });
+
+export const timerRecordSetNote = (id: number, note: string | null) =>
+  invoke<TimerRecord>("timer_record_set_note", { id, note });
+
+export const timerRecordDelete = (id: number) => invoke<void>("timer_record_delete", { id });
+
+/** 闭区间统计，供专注页与周报共用 */
+export const timerStats = (from: string, to: string) =>
+  invoke<TimerStats>("timer_stats", { from, to });
 
 // ============ 计划批量导入（0.3.0 P2） ============
 

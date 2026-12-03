@@ -1,6 +1,6 @@
 # 拾级
 
-单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的学习计划（支持 CSV / Excel 与粘贴清单批量导入）；另含按日期归档的日记与固定四段式周报（会汇总本周计划完成率与未完成项，本地存储，不接大模型）。
+单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的学习计划（支持 CSV / Excel 与粘贴清单批量导入）；另含按日期归档的日记与固定四段式周报（会汇总本周计划完成率与未完成项），以及单轮番茄钟（可绑定计划、记录专注时长）。本地存储，不接大模型。
 
 技术栈：Tauri 2 + React 19 + TypeScript + SQLite（rusqlite）。笔记正文不进平台，外接 Obsidian vault 双向读写。
 
@@ -53,6 +53,8 @@ src/lib/date.ts         本地日期与「周一至周日」周计算
 src/pages/TodayPage.tsx 首页：今日计划、今日复习、路径下一步、今日摘要
 src/pages/PlansPage.tsx 计划中心：筛选、按周分组、行内改状态
 src/pages/PlanImportPage.tsx 批量导入：选文件或粘贴清单 → 预览修正 → 提交，10 秒内可整批撤销
+src/pages/TimerPage.tsx 专注：单轮番茄计时、绑定计划、当日记录与备注
+src/components/timer/   计时单例（跨页面继续跑）、提声音、倒计时逻辑
 src/components/plan/    计划行与新建/编辑对话框
 src/pages/ReviewPage.tsx 复习中心：队列、建卡、暂停、撤销
 src/pages/DiaryPage.tsx 日记编辑（一天多条、学习/工作/生活分区、自动保存）
@@ -67,6 +69,7 @@ src-tauri/src/commands/diary.rs  日记读写与列表
 src-tauri/src/commands/weekly.rs 周数据汇总、计划完成率统计（`week_plan_stats`）与周报生成/保存/建议带入/列表
 src-tauri/src/commands/plan.rs  计划 CRUD、状态流转、周次推导、统计
 src-tauri/src/commands/plan_import.rs  CSV/Excel 与粘贴文本解析（编码、表头别名、行内日期、优先级归一）、批量提交与撤销
+src-tauri/src/commands/timer.rs  番茄记录的写入/列表/备注/软删除与区间统计（`timer_stats`）
 src-tauri/src/dates.rs  本地日历日与周一/周日计算（计划与周报共用）
 src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 ```
@@ -75,13 +78,14 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 
 - SQLite：应用数据目录 `shiji.db`（macOS: `~/Library/Application Support/cn.shiji.app/`）
 - 自动备份：同目录 `backups/`，每天首次启动生成一份，保留最近 30 份
-- 回收站：软删除的路径/里程碑/技能/卡片/日记/周报/计划，保留 30 天
+- 回收站：软删除的路径/里程碑/技能/卡片/日记/周报/计划/专注记录，保留 30 天
 - 笔记正文：你自己的 Obsidian vault，由设置页选择目录；平台只存相对路径与 hash
 - API Key：macOS 钥匙串（`cn.shiji.app` / `ai_api_key`），SQLite 只存引用；导出与日志都不含 Key
 - 日记与周报：仅存本机 `shiji.db` 的 `Diary` / `WeeklyReport` 表，不对外分享
 - 周报里的计划建议带 `【来自计划模块】` 标记：再生成或再带入时整块替换，块前的用户文字保留，不会重复堆叠
 - 计划：`Plan` 表，`week_start` 在写入时按开始日期推导并落库，查询不再临时算
 - 导入批次：`ImportRecord` 记文件名、行数、跳过数、批次号与撤销时间；同一 `source_batch` 的计划一次撤销全部软删除
+- 番茄记录：`TimerRecord` 表，时间存本地 RFC3339、时长按分钟；绑定计划时把标题快照进 `plan_title`，计划删了记录仍可读；与「学习打卡」(`StudySession`) 分开统计，避免同一段时间算两遍
 
 ## 设计约束
 
