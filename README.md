@@ -17,7 +17,7 @@ npm run tauri dev
 
 ```bash
 npm run release            # 用当前版本打包
-npm run release -- 0.2.0   # 同步三处版本号后打包
+npm run release -- 0.3.0   # 同步三处版本号后打包（当前版本见 package.json）
 # 产物：
 #   src-tauri/target/release/bundle/macos/拾级.app
 #   src-tauri/target/release/bundle/dmg/拾级_<version>_aarch64.dmg
