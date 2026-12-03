@@ -28,7 +28,13 @@
     "color-chart-series-4": "#E8A13A",
     "color-on-accent": "#FFFFFF",
     "shadow-input": "inset 6px 6px 13px #B3BBD9, inset -6px -6px 13px #FFFFFF",
-    "shadow-input-focus": "inset 2px 2px 6px #BFC6E0, inset -2px -2px 6px #FFFFFF"
+    "shadow-input-focus": "inset 2px 2px 6px #BFC6E0, inset -2px -2px 6px #FFFFFF",
+    "shadow-card": "10px 10px 22px #C2C9E6, -10px -10px 22px #FFFFFF",
+    "shadow-card-hover": "13px 13px 28px #C2C9E6, -13px -13px 28px #FFFFFF",
+    "shadow-inset": "inset 5px 5px 11px #C2C9E6, inset -5px -5px 11px #FFFFFF",
+    "shadow-inset-sm": "inset 3px 3px 7px #C2C9E6, inset -3px -3px 7px #FFFFFF",
+    "shadow-raised-sm": "4px 4px 8px #C2C9E6, -4px -4px 8px #FFFFFF",
+    "shadow-brand": "10px 12px 26px rgba(59, 91, 255, 0.32), -8px -8px 18px #FFFFFF"
   },
   "dark": {
     "color-bg-base": "#191E2F",
@@ -41,7 +47,7 @@
     "color-accent-deep": "#4C6BFF",
     "color-accent-text": "#AEB9FF",
     "color-accent-soft": "#2A3358",
-    "color-nm-light": "#2B3452",
+    "color-nm-light": "#242C48",
     "color-nm-dark": "#0D1120",
     "color-placeholder": "#8792BA",
     "color-success": "#4FD1A5",
@@ -52,7 +58,13 @@
     "color-chart-series-4": "#E8B45A",
     "color-on-accent": "#10152A",
     "shadow-input": "inset 5px 5px 12px #05080F, inset -5px -5px 12px rgba(124, 146, 210, 0.14)",
-    "shadow-input-focus": "inset 2px 2px 6px #05080F, inset -2px -2px 6px rgba(124, 146, 210, 0.10)"
+    "shadow-input-focus": "inset 2px 2px 6px #05080F, inset -2px -2px 6px rgba(124, 146, 210, 0.10)",
+    "shadow-card": "10px 10px 22px #0D1120, -10px -10px 22px #242C48",
+    "shadow-card-hover": "13px 13px 28px #0D1120, -13px -13px 28px #242C48",
+    "shadow-inset": "inset 5px 5px 11px #0D1120, inset -5px -5px 11px #242C48",
+    "shadow-inset-sm": "inset 3px 3px 7px #0D1120, inset -3px -3px 7px #242C48",
+    "shadow-raised-sm": "4px 4px 8px #0D1120, -4px -4px 8px #242C48",
+    "shadow-brand": "10px 12px 26px rgba(9, 14, 40, 0.55), -8px -8px 18px #242C48"
   },
   "shared": {
     "font-title": "\"Sora\", \"PingFang SC\", \"Noto Sans SC\", \"Hiragino Sans GB\", sans-serif",
@@ -77,12 +89,6 @@
     "radius-xl": "28px",
     "radius-pill": "999px",
     "border-width": "1px",
-    "shadow-card": "10px 10px 22px var(--color-nm-dark), -10px -10px 22px var(--color-nm-light)",
-    "shadow-card-hover": "13px 13px 28px var(--color-nm-dark), -13px -13px 28px var(--color-nm-light)",
-    "shadow-inset": "inset 5px 5px 11px var(--color-nm-dark), inset -5px -5px 11px var(--color-nm-light)",
-    "shadow-inset-sm": "inset 3px 3px 7px var(--color-nm-dark), inset -3px -3px 7px var(--color-nm-light)",
-    "shadow-brand": "10px 12px 26px rgba(59, 91, 255, 0.32), -8px -8px 18px var(--color-nm-light)",
-    "shadow-brand-dark": "10px 12px 26px rgba(9, 14, 40, 0.55), -8px -8px 18px var(--color-nm-light)",
     "motion-slow": "300ms",
     "motion-fast": "140ms",
     "motion-base": "220ms",

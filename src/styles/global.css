@@ -199,12 +199,78 @@ time {
   box-shadow: var(--shadow-card-hover);
 }
 
+/* 按下时沉回去：卡片自己就是个按键 */
+.card-interactive:active {
+  transform: translateY(0);
+  box-shadow: var(--shadow-inset-sm);
+}
+
 /* 凹陷面板：用于输入区、内嵌列表 */
 .panel-inset {
   background: var(--color-bg-sunken);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-inset);
   padding: var(--space-3) var(--space-4);
+}
+
+/* ============ 浮雕工具层：一凸一凹各两档，可叠在任意容器上 ============ */
+.neu-raised {
+  box-shadow: var(--shadow-card);
+}
+
+.neu-raised-sm {
+  box-shadow: var(--shadow-raised-sm);
+}
+
+.neu-pressed {
+  box-shadow: var(--shadow-inset);
+}
+
+.neu-pressed-sm {
+  box-shadow: var(--shadow-inset-sm);
+}
+
+.neu-circle {
+  border-radius: 50%;
+}
+
+/* 可点区域：悬停时浮雕变浅（像指尖刚碰到），按下整块凹进去 */
+.neu-press {
+  cursor: pointer;
+  transition:
+    box-shadow var(--motion-base) var(--motion-ease),
+    transform var(--motion-base) var(--motion-ease);
+}
+
+.neu-press:hover {
+  box-shadow: var(--shadow-raised-sm);
+}
+
+.neu-press:active {
+  box-shadow: var(--shadow-inset-sm);
+  transform: translateY(1px);
+}
+
+/* 毛玻璃：叠在图片或滚动内容上时用 */
+.neu-frosted {
+  background: color-mix(in srgb, var(--color-bg-surface) 62%, transparent);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+}
+
+/* 呼吸：用于「正在进行中」的状态提示，不做位移只做明暗 */
+@keyframes neu-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+.neu-pulse {
+  animation: neu-pulse 2.4s ease-in-out infinite;
 }
 
 /* 徽标：柔和色块，不再描边 */
@@ -497,7 +563,9 @@ time {
   align-items: center;
   justify-content: center;
   background: color-mix(in srgb, var(--color-text-primary) 38%, transparent);
-  backdrop-filter: blur(6px);
+  /* 毛玻璃加强：背后滚动内容不再透出细节，只留色块 */
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
 }
 
 .dialog-panel {
@@ -536,7 +604,10 @@ time {
 
 .timer-face {
   text-align: center;
-  padding: var(--space-5) 0 var(--space-3);
+  padding: var(--space-5) var(--space-4) var(--space-3);
+  background: color-mix(in srgb, var(--color-bg-sunken) 80%, var(--color-nm-dark));
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-inset);
 }
 
 .timer-record {

@@ -191,7 +191,7 @@ export default function TimerPage() {
 
           <div className="timer-face">
             <div
-              className="timer-display"
+              className={`timer-display${running ? " neu-pulse" : ""}`}
               role="timer"
               aria-label={`${TIMER_MODE_LABEL[timer.mode]}剩余时间`}
             >
