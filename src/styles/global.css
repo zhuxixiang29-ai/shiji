@@ -15,6 +15,15 @@
   box-sizing: border-box;
 }
 
+/* 让原生控件（日期选择器、下拉弹层、滚动条）跟随当前主题深浅 */
+:root {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 html,
 body,
 #root {
@@ -354,6 +363,24 @@ time {
 .textarea::placeholder {
   color: var(--color-placeholder);
   font-weight: 400;
+}
+
+.select {
+  /* 原生 select 的玻璃质感在深色下像贴了块亮片，换成自绘箭头 */
+  appearance: none;
+  padding-right: var(--space-6);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'><path d='M1 1.5 6 6.5 11 1.5' stroke='%23717BA6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right var(--space-4) center;
+}
+
+.input::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.input::-webkit-calendar-picker-indicator:hover {
+  opacity: 0.9;
 }
 
 .input:focus,
