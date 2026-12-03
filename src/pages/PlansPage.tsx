@@ -140,13 +140,22 @@ export default function PlansPage() {
     <div className="page">
       <header className="page-header">
         <h2 className="riso-title">计划</h2>
-        <span className="muted">
-          待办 <span className="num">{stats?.todo ?? 0}</span> 条 · 进行中{" "}
-          <span className="num">{stats?.doing ?? 0}</span> 条 · 本周{" "}
-          <span className="num">{stats?.week_pending ?? 0}</span> 条 · 逾期{" "}
-          <span className="num">{stats?.overdue ?? 0}</span> 条
-        </span>
+        <span className="muted">按周分组，行内可改状态</span>
       </header>
+
+      <div className="metric-grid">
+        {[
+          { label: "待办", value: stats?.todo ?? 0 },
+          { label: "进行中", value: stats?.doing ?? 0 },
+          { label: "本周待完成", value: stats?.week_pending ?? 0 },
+          { label: "已逾期", value: stats?.overdue ?? 0 },
+        ].map((it) => (
+          <div key={it.label} className="metric-tile">
+            <span className="metric-value">{it.value}</span>
+            <span className="metric-label">{it.label}</span>
+          </div>
+        ))}
+      </div>
 
       <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
         {FILTERS.map((f) => (
@@ -172,8 +181,8 @@ export default function PlansPage() {
       </div>
 
       <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>
-        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexShrink: 0 }}>
+          <span className="muted" style={{ fontSize: "var(--font-size-sm)", whiteSpace: "nowrap" }}>
             优先级
           </span>
           <select
@@ -189,25 +198,27 @@ export default function PlansPage() {
             ))}
           </select>
         </label>
-        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexShrink: 0 }}>
+          <span className="muted" style={{ fontSize: "var(--font-size-sm)", whiteSpace: "nowrap" }}>
             日期从
           </span>
           <input
             className="input"
             type="date"
+            style={{ width: "auto" }}
             value={from}
             onChange={(e) => setFrom(e.target.value)}
             aria-label="日期范围开始"
           />
         </label>
-        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexShrink: 0 }}>
           <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
             到
           </span>
           <input
             className="input"
             type="date"
+            style={{ width: "auto" }}
             value={to}
             onChange={(e) => setTo(e.target.value)}
             aria-label="日期范围结束"

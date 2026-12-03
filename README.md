@@ -45,7 +45,7 @@ cd src-tauri && cargo test   # SM-2、frontmatter、导入事务、日记/周报
 ## 结构
 
 ```
-theme.json              视觉唯一真源（riso 三态主题），改这里不改组件
+theme.json              视觉唯一真源（柔性浮雕三态主题），改这里不改组件
 scripts/build-theme.mjs 生成 tokens.css
 src/lib/ipc.ts          前后端唯一调用入口（类型安全封装）
 src/lib/ai.ts           AI 增强层，默认关闭；请求走 Rust，key 在钥匙串
@@ -89,7 +89,7 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 
 ## 设计约束
 
-- 视觉：孔版印刷 Risograph（叠印错位、半调网点、zine 排版），主色 `#A7E6CB` / `#0B3DFF` / `#FF2E88`
+- 视觉：柔性浮雕 Soft Neumorphism（浅紫底 `#EEF1FF`、左上白光 + 右下冷影、大圆角、无描边），品牌蓝 `#3B5BFF`，标题字 Sora 已随包内置（`public/fonts`），离线可用
 - 所有颜色/字号/间距/圆角/阴影/动效时长走 Token，组件禁止内联硬编码
 - 一个按钮样式、一个卡片样式、一套圆角刻度
 - 尊重 `prefers-reduced-motion`；文字对比度 WCAG AA（高饱和色仅作强调与纹理）

@@ -279,26 +279,18 @@ export default function WeeklyPage() {
                 </div>
               ) : (
                 <>
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: "var(--space-5)",
-                      flexWrap: "wrap",
-                      marginTop: "var(--space-3)",
-                    }}
-                  >
-                    <span className="muted">
-                      总数 <span className="num">{planStats.total}</span>
-                    </span>
-                    <span className="muted">
-                      完成 <span className="num">{planStats.done}</span>
-                    </span>
-                    <span className="muted">
-                      完成率 <span className="num">{ratePercent ?? 0}%</span>
-                    </span>
-                    <span className="muted">
-                      逾期 <span className="num">{planStats.overdue}</span>
-                    </span>
+                  <div className="metric-grid" style={{ marginTop: "var(--space-4)" }}>
+                    {[
+                      { label: "总数", value: String(planStats.total) },
+                      { label: "完成", value: String(planStats.done) },
+                      { label: "完成率", value: `${ratePercent ?? 0}%` },
+                      { label: "逾期", value: String(planStats.overdue) },
+                    ].map((it) => (
+                      <div key={it.label} className="metric-tile">
+                        <span className="metric-value">{it.value}</span>
+                        <span className="metric-label">{it.label}</span>
+                      </div>
+                    ))}
                   </div>
 
                   {planStats.items.length > 0 && (
@@ -361,26 +353,18 @@ export default function WeeklyPage() {
               </div>
             ) : (
               <>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "var(--space-5)",
-                    flexWrap: "wrap",
-                    marginTop: "var(--space-3)",
-                  }}
-                >
-                  <span className="muted">
-                    专注时长 <span className="num">{focusMinutes}</span> 分钟
-                  </span>
-                  <span className="muted">
-                    番茄 <span className="num">{focusCount}</span> 个
-                  </span>
-                  <span className="muted">
-                    有记录 <span className="num">{focusDays.length}</span> 天
-                  </span>
-                  <span className="muted">
-                    休息 <span className="num">{focus?.rest_minutes ?? 0}</span> 分钟
-                  </span>
+                <div className="metric-grid" style={{ marginTop: "var(--space-4)" }}>
+                  {[
+                    { label: "专注时长（分钟）", value: String(focusMinutes) },
+                    { label: "番茄（个）", value: String(focusCount) },
+                    { label: "有记录（天）", value: String(focusDays.length) },
+                    { label: "休息（分钟）", value: String(focus?.rest_minutes ?? 0) },
+                  ].map((it) => (
+                    <div key={it.label} className="metric-tile">
+                      <span className="metric-value">{it.value}</span>
+                      <span className="metric-label">{it.label}</span>
+                    </div>
+                  ))}
                 </div>
 
                 <div style={{ marginTop: "var(--space-4)" }}>
