@@ -1,6 +1,6 @@
 # 拾级
 
-单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的学习计划（支持 CSV / Excel 与粘贴清单批量导入）；另含按日期归档的日记与固定四段式周报（本地存储，不接大模型）。
+单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的学习计划（支持 CSV / Excel 与粘贴清单批量导入）；另含按日期归档的日记与固定四段式周报（会汇总本周计划完成率与未完成项，本地存储，不接大模型）。
 
 技术栈：Tauri 2 + React 19 + TypeScript + SQLite（rusqlite）。笔记正文不进平台，外接 Obsidian vault 双向读写。
 
@@ -64,7 +64,7 @@ src-tauri/src/commands/review.rs  复习卡 CRUD、队列、评分与撤销
 src-tauri/src/commands/vault_watch.rs  vault 文件监听（防抖 + 忽略表）
 src-tauri/src/commands/ai.rs      DeepSeek/OpenAI 兼容流式补全与取消
 src-tauri/src/commands/diary.rs  日记读写与列表
-src-tauri/src/commands/weekly.rs 周数据汇总与周报生成/保存/列表
+src-tauri/src/commands/weekly.rs 周数据汇总、计划完成率统计（`week_plan_stats`）与周报生成/保存/建议带入/列表
 src-tauri/src/commands/plan.rs  计划 CRUD、状态流转、周次推导、统计
 src-tauri/src/commands/plan_import.rs  CSV/Excel 与粘贴文本解析（编码、表头别名、行内日期、优先级归一）、批量提交与撤销
 src-tauri/src/dates.rs  本地日历日与周一/周日计算（计划与周报共用）
@@ -79,6 +79,7 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 - 笔记正文：你自己的 Obsidian vault，由设置页选择目录；平台只存相对路径与 hash
 - API Key：macOS 钥匙串（`cn.shiji.app` / `ai_api_key`），SQLite 只存引用；导出与日志都不含 Key
 - 日记与周报：仅存本机 `shiji.db` 的 `Diary` / `WeeklyReport` 表，不对外分享
+- 周报里的计划建议带 `【来自计划模块】` 标记：再生成或再带入时整块替换，块前的用户文字保留，不会重复堆叠
 - 计划：`Plan` 表，`week_start` 在写入时按开始日期推导并落库，查询不再临时算
 - 导入批次：`ImportRecord` 记文件名、行数、跳过数、批次号与撤销时间；同一 `source_batch` 的计划一次撤销全部软删除
 

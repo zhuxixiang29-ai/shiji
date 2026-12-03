@@ -71,6 +71,42 @@ struct PendingMilestoneRow {
     due_date: Option<String>,
 }
 
+/// 与本周有日期交集但尚未完成的计划，用于「下周计划」建议。
+#[derive(Debug, Serialize, Clone)]
+pub struct PlanWeekItem {
+    pub id: i64,
+    pub title: String,
+    pub priority: i64,
+    pub start_date: String,
+    pub end_date: String,
+    pub status: String,
+    pub overdue: bool,
+}
+
+/// 本周计划完成情况。`rate` 为 null 表示本周没有计划，前端显示空态而不是 0%。
+#[derive(Debug, Serialize, Clone)]
+pub struct PlanWeekStats {
+    pub week_start: String,
+    pub week_end: String,
+    pub total: i64,
+    pub done: i64,
+    pub pending: i64,
+    pub overdue: i64,
+    pub rate: Option<f64>,
+    pub items: Vec<PlanWeekItem>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct PlanBlocks {
+    issues: String,
+    next_plan: String,
+}
+
+/// 建议块的标记行：重复写入时按它替换旧块，不叠加。
+const PLAN_BLOCK_MARK: &str = "【来自计划模块】";
+/// 建议块里最多列几条未完成计划，多出来的给一条汇总。
+const MAX_BLOCK_ITEMS: usize = 10;
+
 fn monday_of(date: &str) -> CmdResult<NaiveDate> {
     crate::dates::monday_of(date)
 }
@@ -153,6 +189,148 @@ pub fn collect_weekly_data(db: &Db, week_start: &str) -> CmdResult<WeeklyData> {
         review_logs,
         completed_milestones,
     })
+}
+
+/// 本周计划完成情况：与本周有交集（`start_date <= 周日` 且 `end_date >= 周一`）的计划。
+/// 完成数还要求 `done_at` 落在本周，避免把上周做完、本周还在排期里的条目录进来。
+pub fn plan_week_stats(db: &Db, week_start: &str) -> CmdResult<PlanWeekStats> {
+    let monday = monday_of(week_start)?;
+    let sunday = monday + Duration::days(6);
+    let start = monday.format("%Y-%m-%d").to_string();
+    let end = sunday.format("%Y-%m-%d").to_string();
+    let today_str = today();
+
+    let mut total = 0i64;
+    let mut done = 0i64;
+    let mut overdue = 0i64;
+    let mut items: Vec<PlanWeekItem> = Vec::new();
+
+    {
+        let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, title, priority, start_date, end_date, status, done_at
+             FROM Plan
+             WHERE deleted_at IS NULL AND start_date <= ?1 AND end_date >= ?2",
+        )?;
+        let rows = stmt.query_map(params![end, start], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, Option<String>>(6)?,
+            ))
+        })?;
+
+        for row in rows {
+            let (id, title, priority, start_date, end_date, status, done_at) = row?;
+            total += 1;
+            if status == "done" {
+                // 只比日期部分：done_at 是带时区的 RFC3339，字符串前缀就是本地日期
+                let day = done_at.as_deref().and_then(|s| s.get(0..10)).unwrap_or("");
+                if day >= start.as_str() && day <= end.as_str() {
+                    done += 1;
+                }
+                continue;
+            }
+            let late = end_date.as_str() < today_str.as_str();
+            if late {
+                overdue += 1;
+            }
+            items.push(PlanWeekItem {
+                id,
+                title,
+                priority,
+                start_date,
+                end_date,
+                status,
+                overdue: late,
+            });
+        }
+    }
+
+    // 未完成清单按「优先级 → 截止日期 → id」排，和计划列表页一致
+    items.sort_by(|a, b| {
+        a.priority
+            .cmp(&b.priority)
+            .then_with(|| a.end_date.cmp(&b.end_date))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+
+    let rate = if total > 0 {
+        Some(done as f64 / total as f64)
+    } else {
+        None
+    };
+
+    Ok(PlanWeekStats {
+        week_start: start,
+        week_end: end,
+        total,
+        done,
+        pending: items.len() as i64,
+        overdue,
+        rate,
+        items,
+    })
+}
+
+/// 把统计变成两段建议文字。本周没有计划时两段都为空，不往周报里塞空块。
+fn plan_blocks(stats: &PlanWeekStats) -> PlanBlocks {
+    if stats.total == 0 {
+        return PlanBlocks::default();
+    }
+    let percent = stats.rate.unwrap_or(0.0) * 100.0;
+    let mut issues = format!(
+        "{PLAN_BLOCK_MARK}\n- 计划完成率 {percent:.0}%（完成 {} / 共 {}）",
+        stats.done, stats.total
+    );
+    if stats.overdue > 0 {
+        issues.push_str(&format!("\n- 逾期未完成 {} 条", stats.overdue));
+    }
+
+    let mut next_plan = String::new();
+    if !stats.items.is_empty() {
+        next_plan.push_str(PLAN_BLOCK_MARK);
+        next_plan.push_str("\n接着推进这几条：");
+        for item in stats.items.iter().take(MAX_BLOCK_ITEMS) {
+            next_plan.push_str(&format!(
+                "\n- [计划] {}（{} 截止）",
+                item.title, item.end_date
+            ));
+        }
+        if stats.items.len() > MAX_BLOCK_ITEMS {
+            next_plan.push_str(&format!(
+                "\n- 另有 {} 条没列出，去计划页看全部",
+                stats.items.len() - MAX_BLOCK_ITEMS
+            ));
+        }
+    }
+
+    PlanBlocks { issues, next_plan }
+}
+
+/// 追加建议块：段里已有旧块就整块替换（保留块前的用户文字），没有就接在末尾。
+fn merge_plan_block(current: &str, block: &str) -> String {
+    if block.is_empty() {
+        return current.to_string();
+    }
+    let trimmed = current.trim_end();
+    if let Some(pos) = trimmed.find(PLAN_BLOCK_MARK) {
+        let head = trimmed[..pos].trim_end();
+        return if head.is_empty() {
+            block.to_string()
+        } else {
+            format!("{head}\n\n{block}")
+        };
+    }
+    if trimmed.is_empty() {
+        block.to_string()
+    } else {
+        format!("{trimmed}\n\n{block}")
+    }
 }
 
 fn query_report(conn: &rusqlite::Connection, week_start: &str) -> CmdResult<Option<WeeklyReport>> {
@@ -288,7 +466,12 @@ fn build_sections(
     }
 }
 
-fn snapshot_json(data: &WeeklyData, overdue: usize, upcoming: usize) -> String {
+fn snapshot_json(
+    data: &WeeklyData,
+    overdue: usize,
+    upcoming: usize,
+    plans: &PlanWeekStats,
+) -> String {
     let value = serde_json::json!({
         "week_start": data.week_start,
         "week_end": data.week_end,
@@ -299,6 +482,10 @@ fn snapshot_json(data: &WeeklyData, overdue: usize, upcoming: usize) -> String {
         "completed_milestones": data.completed_milestones.len(),
         "overdue_milestones": overdue,
         "upcoming_milestones": upcoming,
+        "plan_total": plans.total,
+        "plan_done": plans.done,
+        "plan_pending": plans.pending,
+        "plan_overdue": plans.overdue,
     });
     value.to_string()
 }
@@ -309,6 +496,7 @@ fn write_report(
     week_end: &str,
     sections: ReportSections,
     snapshot: String,
+    blocks: &PlanBlocks,
     force: bool,
 ) -> CmdResult<WeeklyReport> {
     let existing = {
@@ -343,6 +531,10 @@ fn write_report(
             sections.next_plan,
         )
     };
+
+    // 计划建议块统一在这里合并：空段落直接写入，有用户文字就接在末尾
+    let issues = merge_plan_block(&issues, &blocks.issues);
+    let next_plan = merge_plan_block(&next_plan, &blocks.next_plan);
 
     {
         let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
@@ -382,13 +574,16 @@ fn generate_report(db: &Db, week_start_input: &str, force: bool) -> CmdResult<We
     let overdue = pending_milestones(db, Some(&today()), None)?;
     let upcoming = pending_milestones(db, None, Some(&next_monday))?;
     let sections = build_sections(&data, &overdue, &upcoming, &today());
-    let snapshot = snapshot_json(&data, overdue.len(), upcoming.len());
+    let stats = plan_week_stats(db, &data.week_start)?;
+    let blocks = plan_blocks(&stats);
+    let snapshot = snapshot_json(&data, overdue.len(), upcoming.len(), &stats);
     write_report(
         db,
         &data.week_start,
         &data.week_end,
         sections,
         snapshot,
+        &blocks,
         force,
     )
 }
@@ -471,6 +666,59 @@ pub fn weekly_report_save(
         &issues,
         &next_plan,
     )
+}
+
+/// 把计划建议写进指定段落：`all` / `issues` / `next_plan`。重复调用是幂等的。
+fn apply_suggestions(db: &Db, week_start: &str, target: &str) -> CmdResult<WeeklyReport> {
+    if !matches!(target, "all" | "issues" | "next_plan") {
+        return Err(AppError("target 只能是 all / issues / next_plan".into()));
+    }
+    let key = monday_of(week_start)?.format("%Y-%m-%d").to_string();
+    let existing = {
+        let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+        query_report(&conn, &key)?
+    };
+    // 还没有周报就先按模板生成一份，再往里补建议
+    let report = match existing {
+        Some(r) => r,
+        None => generate_report(db, week_start, false)?,
+    };
+    let stats = plan_week_stats(db, &report.week_start)?;
+    let blocks = plan_blocks(&stats);
+    if blocks.issues.is_empty() && blocks.next_plan.is_empty() {
+        return Ok(report);
+    }
+
+    let mut issues = report.issues.clone();
+    let mut next_plan = report.next_plan.clone();
+    if matches!(target, "all" | "issues") {
+        issues = merge_plan_block(&issues, &blocks.issues);
+    }
+    if matches!(target, "all" | "next_plan") {
+        next_plan = merge_plan_block(&next_plan, &blocks.next_plan);
+    }
+    save_report_sections(
+        db,
+        &report.week_start,
+        &report.completed,
+        &report.highlights,
+        &issues,
+        &next_plan,
+    )
+}
+
+#[tauri::command]
+pub fn week_plan_stats(db: State<Db>, week_start: String) -> CmdResult<PlanWeekStats> {
+    plan_week_stats(db.inner(), &week_start)
+}
+
+#[tauri::command]
+pub fn week_report_apply_suggestions(
+    db: State<Db>,
+    week_start: String,
+    target: Option<String>,
+) -> CmdResult<WeeklyReport> {
+    apply_suggestions(db.inner(), &week_start, target.as_deref().unwrap_or("all"))
 }
 
 fn query_all_reports(conn: &rusqlite::Connection) -> CmdResult<Vec<WeeklyReport>> {
@@ -701,6 +949,231 @@ mod tests {
         assert_eq!(matched.len(), 1);
         let missed = list_reports(&db, Some("不存在的词".into())).unwrap();
         assert!(missed.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // ============ 计划联动（P4） ============
+
+    /// 直接落库，便于钉死 done_at；`create_plan` 会把状态写成 todo 且用当前时间。
+    fn get_report(db: &Db, week_start: &str) -> Option<WeeklyReport> {
+        let conn = db.0.lock().unwrap();
+        query_report(&conn, week_start).unwrap()
+    }
+
+    fn seed_plan(
+        db: &Db,
+        title: &str,
+        start: &str,
+        end: &str,
+        priority: i64,
+        done_at: Option<&str>,
+    ) -> i64 {
+        let week_start = crate::dates::monday_of(start)
+            .unwrap()
+            .format("%Y-%m-%d")
+            .to_string();
+        let conn = db.0.lock().unwrap();
+        conn.execute(
+            "INSERT INTO Plan(title, start_date, end_date, status, priority, week_start,
+                              source, ord, created_at, done_at)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, 'manual', 0, '2026-11-30T09:00:00+08:00', ?7)",
+            params![
+                title,
+                start,
+                end,
+                if done_at.is_some() { "done" } else { "todo" },
+                priority,
+                week_start,
+                done_at
+            ],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    #[test]
+    fn plan_stats_counts_intersections_and_done_in_week() {
+        let (db, dir) = temp_db("plan-stats");
+        seed_plan(&db, "完成的甲", "2026-11-30", "2026-12-02", 2, Some("2026-12-01T10:00:00+08:00"));
+        seed_plan(&db, "完成的乙", "2026-12-01", "2026-12-03", 1, Some("2026-12-02T10:00:00+08:00"));
+        seed_plan(&db, "完成的丙", "2026-12-01", "2026-12-06", 1, Some("2026-12-03T10:00:00+08:00"));
+        seed_plan(&db, "没做的甲", "2026-12-04", "2026-12-05", 3, None);
+        seed_plan(&db, "没做的乙", "2026-11-30", "2026-12-06", 2, None);
+        // 完全在周外，不该计入
+        seed_plan(&db, "上周的", "2026-11-20", "2026-11-22", 1, None);
+        seed_plan(&db, "下周的", "2026-12-07", "2026-12-09", 1, None);
+
+        let stats = plan_week_stats(&db, "2026-12-02").unwrap();
+        assert_eq!(stats.week_start, "2026-11-30");
+        assert_eq!(stats.week_end, "2026-12-06");
+        assert_eq!(stats.total, 5);
+        assert_eq!(stats.done, 3);
+        assert_eq!(stats.pending, 2);
+        assert_eq!(stats.rate, Some(0.6));
+        assert_eq!(stats.items.len(), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_stats_only_counts_done_at_within_week() {
+        let (db, dir) = temp_db("plan-done-week");
+        // 日期落在本周，但上周就勾完成了
+        seed_plan(&db, "上周做完", "2026-11-30", "2026-12-02", 2, Some("2026-11-20T10:00:00+08:00"));
+        let stats = plan_week_stats(&db, "2026-11-30").unwrap();
+        assert_eq!(stats.total, 1);
+        assert_eq!(stats.done, 0);
+        assert_eq!(stats.pending, 0);
+        assert_eq!(stats.rate, Some(0.0));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_stats_sorts_pending_by_priority_then_end() {
+        let (db, dir) = temp_db("plan-sort");
+        seed_plan(&db, "低-早", "2026-11-30", "2026-12-01", 3, None);
+        seed_plan(&db, "中-晚", "2026-11-30", "2026-12-05", 2, None);
+        seed_plan(&db, "高-晚", "2026-11-30", "2026-12-06", 1, None);
+        seed_plan(&db, "高-早", "2026-11-30", "2026-12-02", 1, None);
+
+        let stats = plan_week_stats(&db, "2026-11-30").unwrap();
+        let titles: Vec<&str> = stats.items.iter().map(|x| x.title.as_str()).collect();
+        assert_eq!(titles, vec!["高-早", "高-晚", "中-晚", "低-早"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_stats_marks_overdue_against_today() {
+        let (db, dir) = temp_db("plan-overdue");
+        let monday = shift_date_str(&monday_of(&today()).unwrap().format("%Y-%m-%d").to_string(), -7)
+            .unwrap();
+        let mid = shift_date_str(&monday, 2).unwrap();
+        seed_plan(&db, "上周没做完", &monday, &mid, 1, None);
+
+        let stats = plan_week_stats(&db, &monday).unwrap();
+        assert_eq!(stats.pending, 1);
+        assert_eq!(stats.overdue, 1);
+        assert!(stats.items[0].overdue);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn empty_week_has_no_rate_and_no_block() {
+        let (db, dir) = temp_db("plan-empty");
+        let stats = plan_week_stats(&db, "2026-11-30").unwrap();
+        assert_eq!(stats.total, 0);
+        assert_eq!(stats.rate, None);
+
+        let report = generate_report(&db, "2026-11-30", false).unwrap();
+        assert!(!report.issues.contains(PLAN_BLOCK_MARK));
+        assert!(!report.next_plan.contains(PLAN_BLOCK_MARK));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn generate_injects_completion_rate_and_pending_items() {
+        let (db, dir) = temp_db("plan-inject");
+        seed_plan(&db, "读第三章", "2026-11-30", "2026-12-02", 1, Some("2026-12-01T10:00:00+08:00"));
+        seed_plan(&db, "整理错题", "2026-12-01", "2026-12-02", 2, Some("2026-12-02T10:00:00+08:00"));
+        seed_plan(&db, "写小结", "2026-12-01", "2026-12-03", 3, Some("2026-12-03T10:00:00+08:00"));
+        seed_plan(&db, "补笔记", "2026-12-04", "2026-12-05", 1, None);
+        seed_plan(&db, "做练习", "2026-12-05", "2026-12-06", 2, None);
+
+        let report = generate_report(&db, "2026-11-30", false).unwrap();
+        assert!(
+            report.issues.contains("计划完成率 60%（完成 3 / 共 5）"),
+            "issues={}",
+            report.issues
+        );
+        assert!(report.next_plan.contains("【来自计划模块】"));
+        assert!(report.next_plan.contains("[计划] 补笔记（2026-12-05 截止）"));
+        assert!(report.next_plan.contains("[计划] 做练习（2026-12-06 截止）"));
+        // 高优先级排在前
+        let a = report.next_plan.find("补笔记").unwrap();
+        let b = report.next_plan.find("做练习").unwrap();
+        assert!(a < b);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn generate_appends_block_after_manual_text() {
+        let (db, dir) = temp_db("plan-append");
+        seed_plan(&db, "读第三章", "2026-11-30", "2026-12-02", 1, Some("2026-12-01T10:00:00+08:00"));
+        seed_plan(&db, "补笔记", "2026-12-04", "2026-12-05", 1, None);
+        save_report_sections(&db, "2026-11-30", "手写完成", "手写亮点", "手写问题", "手写计划").unwrap();
+
+        let report = generate_report(&db, "2026-11-30", false).unwrap();
+        assert_eq!(report.completed, "手写完成");
+        assert_eq!(report.highlights, "手写亮点");
+        assert!(report.issues.starts_with("手写问题"));
+        assert!(report.issues.contains("计划完成率 50%（完成 1 / 共 2）"));
+        assert!(report.next_plan.starts_with("手写计划"));
+        assert!(report.next_plan.contains("[计划] 补笔记"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn apply_suggestions_targets_one_section_and_is_idempotent() {
+        let (db, dir) = temp_db("plan-apply");
+        seed_plan(&db, "读第三章", "2026-11-30", "2026-12-02", 1, Some("2026-12-01T10:00:00+08:00"));
+        seed_plan(&db, "补笔记", "2026-12-04", "2026-12-05", 1, None);
+        save_report_sections(&db, "2026-11-30", "", "", "手写问题", "手写计划").unwrap();
+
+        let only_issues = apply_suggestions(&db, "2026-11-30", "issues").unwrap();
+        assert!(only_issues.issues.contains(PLAN_BLOCK_MARK));
+        assert_eq!(only_issues.next_plan, "手写计划");
+
+        let only_next = apply_suggestions(&db, "2026-11-30", "next_plan").unwrap();
+        assert!(only_next.next_plan.contains("[计划] 补笔记"));
+        assert_eq!(only_next.next_plan.matches(PLAN_BLOCK_MARK).count(), 1);
+
+        // 再点三次也不该叠出多份
+        apply_suggestions(&db, "2026-11-30", "all").unwrap();
+        let again = apply_suggestions(&db, "2026-11-30", "all").unwrap();
+        assert_eq!(again.issues.matches(PLAN_BLOCK_MARK).count(), 1);
+        assert_eq!(again.next_plan.matches(PLAN_BLOCK_MARK).count(), 1);
+        assert!(again.issues.starts_with("手写问题"));
+        assert!(again.next_plan.starts_with("手写计划"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn apply_suggestions_creates_report_when_missing() {
+        let (db, dir) = temp_db("plan-apply-new");
+        seed_plan(&db, "补笔记", "2026-12-04", "2026-12-05", 1, None);
+        assert!(get_report(&db, "2026-11-30").is_none());
+
+        let report = apply_suggestions(&db, "2026-11-30", "next_plan").unwrap();
+        assert!(report.next_plan.contains("[计划] 补笔记"));
+        assert!(!report.completed.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn acceptance_five_plans_three_done_shows_sixty_percent() {
+        // 验收第一条：本周 5 条计划、完成 3 条 → 60%（3/5）；第二条：未完成 2 条进建议并可带入
+        let (db, dir) = temp_db("plan-acceptance");
+        let monday = monday_of(&today()).unwrap();
+        let day = |n: i64| (monday + Duration::days(n)).format("%Y-%m-%d").to_string();
+        let done_at = format!("{}T10:00:00+08:00", today());
+        for (i, title) in ["读完第三章", "整理错题", "写小结"].iter().enumerate() {
+            seed_plan(&db, title, &day(0), &day(4), 2, Some(&done_at));
+            let _ = i;
+        }
+        seed_plan(&db, "补笔记", &day(3), &day(4), 1, None);
+        seed_plan(&db, "做练习", &day(3), &day(5), 2, None);
+
+        let stats = plan_week_stats(&db, &day(0)).unwrap();
+        assert_eq!((stats.total, stats.done, stats.pending), (5, 3, 2));
+        assert_eq!(stats.rate, Some(0.6));
+
+        let report = generate_report(&db, &day(0), false).unwrap();
+        assert!(report.issues.contains("计划完成率 60%（完成 3 / 共 5）"));
+        assert!(report.next_plan.contains("[计划] 补笔记"));
+        assert!(report.next_plan.contains("[计划] 做练习"));
+
+        let applied = apply_suggestions(&db, &day(0), "next_plan").unwrap();
+        assert!(applied.next_plan.contains("【来自计划模块】"));
+        assert_eq!(applied.next_plan.matches("[计划] 补笔记").count(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

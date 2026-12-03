@@ -9,7 +9,11 @@ import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { AiInsightCard } from "../components/weekly/AiInsightCard";
 import { mondayOf, prettyDate, prettyWeek, shiftDate, toDateString } from "../lib/date";
 import {
+  PLAN_PRIORITY_LABEL,
+  PlanWeekStats,
   ReportSections,
+  weekPlanStats,
+  weekReportApplySuggestions,
   weeklyData,
   weeklyReportGenerate,
   weeklyReportGet,
@@ -44,6 +48,7 @@ export default function WeeklyPage() {
       : mondayOf(toDateString(new Date())),
   );
   const [data, setData] = useState<WeeklyData | null>(null);
+  const [planStats, setPlanStats] = useState<PlanWeekStats | null>(null);
   const [report, setReport] = useState<WeeklyReport | null>(null);
   const [previousReport, setPreviousReport] = useState<WeeklyReport | null>(null);
   const [sections, setSections] = useState<ReportSections>(EMPTY_SECTIONS);
@@ -58,12 +63,14 @@ export default function WeeklyPage() {
     setError(null);
     setReportError(null);
     try {
-      const [next, saved, previous] = await Promise.all([
+      const [next, saved, previous, plans] = await Promise.all([
         weeklyData(target),
         weeklyReportGet(target).catch(() => null),
         weeklyReportGet(shiftDate(mondayOf(target), -7)).catch(() => null),
+        weekPlanStats(target).catch(() => null),
       ]);
       setData(next);
+      setPlanStats(plans);
       setWeekStart(next.week_start);
       setReport(saved);
       setPreviousReport(previous);
@@ -156,7 +163,23 @@ export default function WeeklyPage() {
     }
   };
 
+  const applyNextPlan = async () => {
+    setSaving(true);
+    setReportError(null);
+    try {
+      applyReport(await weekReportApplySuggestions(weekStart, "next_plan"));
+    } catch (e) {
+      setReportError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const totalMinutes = data?.study_sessions.reduce((n, s) => n + s.minutes, 0) ?? 0;
+  const ratePercent =
+    planStats?.rate === null || planStats?.rate === undefined
+      ? null
+      : Math.round(planStats.rate * 100);
 
   return (
     <div className="page">
@@ -218,6 +241,91 @@ export default function WeeklyPage() {
         <ErrorState message={error} onRetry={() => void load(weekStart)} />
       ) : (
         <div className="section-stack">
+          {planStats && (
+            <Card>
+              <div className="page-header">
+                <div>
+                  <h3>本周计划</h3>
+                  <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                    {planStats.total === 0
+                      ? "这一周还没有排计划"
+                      : `完成 ${planStats.done} / 共 ${planStats.total}`}
+                  </span>
+                </div>
+                <Button variant="ghost" onClick={() => navigate("/plans")}>
+                  查看计划
+                </Button>
+              </div>
+
+              {planStats.total === 0 ? (
+                <div style={{ marginTop: "var(--space-3)" }}>
+                  <EmptyState
+                    title="本周还没有计划"
+                    description="到计划页写下要学的东西，完成率与未完成清单会进周报初稿"
+                  />
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "var(--space-5)",
+                      flexWrap: "wrap",
+                      marginTop: "var(--space-3)",
+                    }}
+                  >
+                    <span className="muted">
+                      总数 <span className="num">{planStats.total}</span>
+                    </span>
+                    <span className="muted">
+                      完成 <span className="num">{planStats.done}</span>
+                    </span>
+                    <span className="muted">
+                      完成率 <span className="num">{ratePercent ?? 0}%</span>
+                    </span>
+                    <span className="muted">
+                      逾期 <span className="num">{planStats.overdue}</span>
+                    </span>
+                  </div>
+
+                  {planStats.items.length > 0 && (
+                    <div style={{ marginTop: "var(--space-4)" }}>
+                      <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                        未完成 {planStats.items.length} 条，按优先级与截止日期排
+                      </p>
+                      {planStats.items.map((item) => (
+                        <p key={item.id} style={{ marginTop: "var(--space-2)" }}>
+                          <span className="badge" style={{ marginRight: "var(--space-2)" }}>
+                            {PLAN_PRIORITY_LABEL[item.priority] ?? "中"}
+                          </span>
+                          {item.title}
+                          <span className="muted"> · {prettyDate(item.end_date)} 截止</span>
+                          {item.overdue && <span className="text-danger"> · 已逾期</span>}
+                        </p>
+                      ))}
+                      <div
+                        style={{
+                          marginTop: "var(--space-3)",
+                          display: "flex",
+                          gap: "var(--space-3)",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <Button variant="ghost" onClick={() => void applyNextPlan()} disabled={saving}>
+                          带入下周计划
+                        </Button>
+                        <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                          写进「下周计划」段，你已写的文字保留，建议接在末尾
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
+          )}
+
           <Card>
             <div className="page-header">
               <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>

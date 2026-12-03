@@ -185,6 +185,29 @@ export interface WeeklyReport {
   updated_at: string;
 }
 
+/** 与本周有交集但未完成的计划，用于「下周计划」建议 */
+export interface PlanWeekItem {
+  id: number;
+  title: string;
+  priority: number;
+  start_date: string;
+  end_date: string;
+  status: PlanStatus;
+  overdue: boolean;
+}
+
+export interface PlanWeekStats {
+  week_start: string;
+  week_end: string;
+  total: number;
+  done: number;
+  pending: number;
+  overdue: number;
+  /** 完成数 / 总数；本周没有计划时为 null（显示空态，不是 0%） */
+  rate: number | null;
+  items: PlanWeekItem[];
+}
+
 export interface ReportSections {
   completed: string;
   highlights: string;
@@ -489,6 +512,15 @@ export const weeklyReportSave = (weekStart: string, sections: ReportSections) =>
     issues: sections.issues,
     nextPlan: sections.next_plan,
   });
+/** 把计划完成率与未完成清单写进周报；target 默认 all */
+export const weekReportApplySuggestions = (
+  weekStart: string,
+  target: "all" | "issues" | "next_plan" = "all",
+) => invoke<WeeklyReport>("week_report_apply_suggestions", { weekStart, target });
+
+export const weekPlanStats = (weekStart: string) =>
+  invoke<PlanWeekStats>("week_plan_stats", { weekStart });
+
 export const weeklyReportList = (keyword?: string) =>
   invoke<WeeklyReport[]>("weekly_report_list", { keyword: keyword ?? null });
 

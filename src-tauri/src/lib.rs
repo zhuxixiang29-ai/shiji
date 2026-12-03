@@ -101,6 +101,8 @@ pub fn run() {
             commands::weekly::weekly_report_reset,
             commands::weekly::weekly_report_save,
             commands::weekly::weekly_report_list,
+            commands::weekly::week_plan_stats,
+            commands::weekly::week_report_apply_suggestions,
             commands::plan::plan_list,
             commands::plan::plan_create,
             commands::plan::plan_update,
