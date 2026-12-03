@@ -19,13 +19,16 @@
     "color-accent-soft": "#DDE4FF",
     "color-nm-light": "#FFFFFF",
     "color-nm-dark": "#C2C9E6",
+    "color-placeholder": "#858EB4",
     "color-success": "#0E7A57",
     "color-danger": "#C01A57",
     "color-chart-series-1": "#3B5BFF",
     "color-chart-series-2": "#7D90FF",
     "color-chart-series-3": "#12A594",
     "color-chart-series-4": "#E8A13A",
-    "color-on-accent": "#FFFFFF"
+    "color-on-accent": "#FFFFFF",
+    "shadow-input": "inset 6px 6px 13px #B3BBD9, inset -6px -6px 13px #FFFFFF",
+    "shadow-input-focus": "inset 2px 2px 6px #BFC6E0, inset -2px -2px 6px #FFFFFF"
   },
   "dark": {
     "color-bg-base": "#191E2F",
@@ -40,13 +43,16 @@
     "color-accent-soft": "#2A3358",
     "color-nm-light": "#2B3452",
     "color-nm-dark": "#0D1120",
+    "color-placeholder": "#8792BA",
     "color-success": "#4FD1A5",
     "color-danger": "#FF7FA6",
     "color-chart-series-1": "#7D90FF",
     "color-chart-series-2": "#A9B7FF",
     "color-chart-series-3": "#4FD1A5",
     "color-chart-series-4": "#E8B45A",
-    "color-on-accent": "#10152A"
+    "color-on-accent": "#10152A",
+    "shadow-input": "inset 5px 5px 12px #05080F, inset -5px -5px 12px rgba(124, 146, 210, 0.14)",
+    "shadow-input-focus": "inset 2px 2px 6px #05080F, inset -2px -2px 6px rgba(124, 146, 210, 0.10)"
   },
   "shared": {
     "font-title": "\"Sora\", \"PingFang SC\", \"Noto Sans SC\", \"Hiragino Sans GB\", sans-serif",
@@ -77,6 +83,7 @@
     "shadow-inset-sm": "inset 3px 3px 7px var(--color-nm-dark), inset -3px -3px 7px var(--color-nm-light)",
     "shadow-brand": "10px 12px 26px rgba(59, 91, 255, 0.32), -8px -8px 18px var(--color-nm-light)",
     "shadow-brand-dark": "10px 12px 26px rgba(9, 14, 40, 0.55), -8px -8px 18px var(--color-nm-light)",
+    "motion-slow": "300ms",
     "motion-fast": "140ms",
     "motion-base": "220ms",
     "motion-ease": "cubic-bezier(0.16, 1, 0.3, 1)"

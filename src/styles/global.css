@@ -264,31 +264,41 @@ time {
   color: var(--color-on-accent);
 }
 
-/* ============ 表单控件：凹陷 ============ */
+/* ============ 表单控件：凹陷（聚焦时凹得更浅，像被轻轻抬起） ============ */
 .input,
 .select,
 .textarea {
   width: 100%;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
   font-family: var(--font-body);
   font-size: var(--font-size-md);
+  font-weight: 500;
   color: var(--color-text-primary);
-  background: var(--color-bg-surface);
-  border: var(--border-width) solid color-mix(in srgb, var(--color-nm-dark) 45%, transparent);
-  min-height: 38px;
+  background: color-mix(in srgb, var(--color-bg-sunken) 86%, var(--color-nm-dark));
+  border: var(--border-width) solid transparent;
+  min-height: 42px;
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-inset-sm);
+  box-shadow: var(--shadow-input);
   transition:
-    box-shadow var(--motion-fast) var(--motion-ease),
-    border-color var(--motion-fast) var(--motion-ease);
+    box-shadow var(--motion-slow) ease-in-out,
+    background-color var(--motion-slow) ease-in-out;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 400;
 }
 
 .input:focus,
 .select:focus,
 .textarea:focus {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-  border-color: var(--color-accent);
+  /* 阴影收紧 = 指尖按下去那一瞬的浅坑；再叠一圈品牌光保证键盘可见 */
+  background: var(--color-bg-sunken);
+  outline: none;
+  box-shadow:
+    var(--shadow-input-focus),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
 /* 进度条：凹槽 + 品牌渐变填充 */
