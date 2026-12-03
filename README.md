@@ -58,7 +58,7 @@ src/components/timer/   计时单例（跨页面继续跑）、提声音、倒�
 src/components/plan/    计划行与新建/编辑对话框
 src/pages/ReviewPage.tsx 复习中心：队列、建卡、暂停、撤销
 src/pages/DiaryPage.tsx 日记编辑（一天多条、学习/工作/生活分区、自动保存）
-src/pages/WeeklyPage.tsx 周数据罗列、四段式初稿、上一周对比、AI 辅助
+src/pages/WeeklyPage.tsx 周数据罗列、四段式初稿、本周计划与本周专注、上一周对比、AI 辅助
 src/pages/HistoryPage.tsx 日记/周报历史与搜索
 src-tauri/migrations/   SQLite 迁移（PRAGMA user_version 版本化）
 src-tauri/src/commands/backup.rs  每日备份、恢复、JSON 导出导入、回收站

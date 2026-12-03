@@ -12,6 +12,8 @@ import {
   PLAN_PRIORITY_LABEL,
   PlanWeekStats,
   ReportSections,
+  TimerStats,
+  timerStats,
   weekPlanStats,
   weekReportApplySuggestions,
   weeklyData,
@@ -49,6 +51,7 @@ export default function WeeklyPage() {
   );
   const [data, setData] = useState<WeeklyData | null>(null);
   const [planStats, setPlanStats] = useState<PlanWeekStats | null>(null);
+  const [focus, setFocus] = useState<TimerStats | null>(null);
   const [report, setReport] = useState<WeeklyReport | null>(null);
   const [previousReport, setPreviousReport] = useState<WeeklyReport | null>(null);
   const [sections, setSections] = useState<ReportSections>(EMPTY_SECTIONS);
@@ -63,14 +66,16 @@ export default function WeeklyPage() {
     setError(null);
     setReportError(null);
     try {
-      const [next, saved, previous, plans] = await Promise.all([
+      const [next, saved, previous, plans, focusStats] = await Promise.all([
         weeklyData(target),
         weeklyReportGet(target).catch(() => null),
         weeklyReportGet(shiftDate(mondayOf(target), -7)).catch(() => null),
         weekPlanStats(target).catch(() => null),
+        timerStats(target, shiftDate(target, 6)).catch(() => null),
       ]);
       setData(next);
       setPlanStats(plans);
+      setFocus(focusStats);
       setWeekStart(next.week_start);
       setReport(saved);
       setPreviousReport(previous);
@@ -176,6 +181,10 @@ export default function WeeklyPage() {
   };
 
   const totalMinutes = data?.study_sessions.reduce((n, s) => n + s.minutes, 0) ?? 0;
+  const focusMinutes = focus?.focus_minutes ?? 0;
+  const focusCount = focus?.focus_count ?? 0;
+  const focusDays = focus?.days ?? [];
+  const focusPeak = focusDays.reduce((n, d) => Math.max(n, d.minutes), 0) || 1;
   const ratePercent =
     planStats?.rate === null || planStats?.rate === undefined
       ? null
@@ -225,6 +234,10 @@ export default function WeeklyPage() {
           <span className="muted">
             学习打卡 <span className="num">{data?.study_sessions.length ?? 0}</span> 次 /{" "}
             <span className="num">{totalMinutes}</span> 分钟
+          </span>
+          <span className="muted">
+            专注 <span className="num">{focusCount}</span> 个番茄 /{" "}
+            <span className="num">{focusMinutes}</span> 分钟
           </span>
           <span className="muted">
             复习 <span className="num">{data?.review_logs.length ?? 0}</span> 次
@@ -325,6 +338,80 @@ export default function WeeklyPage() {
               )}
             </Card>
           )}
+
+          <Card>
+            <div className="page-header">
+              <div>
+                <h3>本周专注</h3>
+                <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                  番茄钟跑完的轮次，休息不计入专注
+                </span>
+              </div>
+              <Button variant="ghost" onClick={() => navigate("/timer")}>
+                去专注
+              </Button>
+            </div>
+
+            {focusCount === 0 ? (
+              <div style={{ marginTop: "var(--space-3)" }}>
+                <EmptyState
+                  title="本周还没有专注记录"
+                  description="到专注页开一轮番茄，跑完自动记下分钟数与绑定的计划"
+                />
+              </div>
+            ) : (
+              <>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "var(--space-5)",
+                    flexWrap: "wrap",
+                    marginTop: "var(--space-3)",
+                  }}
+                >
+                  <span className="muted">
+                    专注时长 <span className="num">{focusMinutes}</span> 分钟
+                  </span>
+                  <span className="muted">
+                    番茄 <span className="num">{focusCount}</span> 个
+                  </span>
+                  <span className="muted">
+                    有记录 <span className="num">{focusDays.length}</span> 天
+                  </span>
+                  <span className="muted">
+                    休息 <span className="num">{focus?.rest_minutes ?? 0}</span> 分钟
+                  </span>
+                </div>
+
+                <div style={{ marginTop: "var(--space-4)" }}>
+                  {focusDays.map((d) => (
+                    <div
+                      key={d.date}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "var(--space-3)",
+                        marginBottom: "var(--space-2)",
+                      }}
+                    >
+                      <span className="muted num" style={{ minWidth: "4em" }}>
+                        {d.date.slice(5).replace("-", "/")}
+                      </span>
+                      <div className="progress" style={{ flex: 1 }}>
+                        <div
+                          className="progress-fill"
+                          style={{ width: `${Math.round((d.minutes / focusPeak) * 100)}%` }}
+                        />
+                      </div>
+                      <span className="muted num" style={{ minWidth: "5em", textAlign: "right" }}>
+                        {d.minutes} 分钟
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </Card>
 
           <Card>
             <div className="page-header">
