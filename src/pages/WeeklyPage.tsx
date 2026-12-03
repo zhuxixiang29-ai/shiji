@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { CountUp } from "../components/ui/CountUp";
 import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorState } from "../components/ui/ErrorState";
@@ -281,13 +282,18 @@ export default function WeeklyPage() {
                 <>
                   <div className="metric-grid" style={{ marginTop: "var(--space-4)" }}>
                     {[
-                      { label: "总数", value: String(planStats.total) },
-                      { label: "完成", value: String(planStats.done) },
-                      { label: "完成率", value: `${ratePercent ?? 0}%` },
-                      { label: "逾期", value: String(planStats.overdue) },
-                    ].map((it) => (
-                      <div key={it.label} className="metric-tile">
-                        <span className="metric-value">{it.value}</span>
+                      { label: "总数", value: planStats.total },
+                      { label: "完成", value: planStats.done },
+                      { label: "完成率", value: ratePercent ?? 0, suffix: "%" },
+                      { label: "逾期", value: planStats.overdue },
+                    ].map((it, i) => (
+                      <div
+                        key={it.label}
+                        className={i === 0 ? "metric-tile metric-tile-accent" : "metric-tile"}
+                      >
+                        <span className="metric-value">
+                          <CountUp value={it.value} suffix={it.suffix} />
+                        </span>
                         <span className="metric-label">{it.label}</span>
                       </div>
                     ))}
@@ -331,7 +337,7 @@ export default function WeeklyPage() {
             </Card>
           )}
 
-          <Card>
+          <Card data-chapter="focus">
             <div className="page-header">
               <div>
                 <h3>本周专注</h3>
@@ -355,13 +361,18 @@ export default function WeeklyPage() {
               <>
                 <div className="metric-grid" style={{ marginTop: "var(--space-4)" }}>
                   {[
-                    { label: "专注时长（分钟）", value: String(focusMinutes) },
-                    { label: "番茄（个）", value: String(focusCount) },
-                    { label: "有记录（天）", value: String(focusDays.length) },
-                    { label: "休息（分钟）", value: String(focus?.rest_minutes ?? 0) },
-                  ].map((it) => (
-                    <div key={it.label} className="metric-tile">
-                      <span className="metric-value">{it.value}</span>
+                    { label: "专注时长（分钟）", value: focusMinutes },
+                    { label: "番茄（个）", value: focusCount },
+                    { label: "有记录（天）", value: focusDays.length },
+                    { label: "休息（分钟）", value: focus?.rest_minutes ?? 0 },
+                  ].map((it, i) => (
+                    <div
+                      key={it.label}
+                      className={i === 0 ? "metric-tile metric-tile-accent" : "metric-tile"}
+                    >
+                      <span className="metric-value">
+                        <CountUp value={it.value} />
+                      </span>
                       <span className="metric-label">{it.label}</span>
                     </div>
                   ))}

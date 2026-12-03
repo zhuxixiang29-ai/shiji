@@ -6,7 +6,6 @@ import { Card } from "../components/ui/Card";
 import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorState } from "../components/ui/ErrorState";
-import { ProgressBar } from "../components/ui/ProgressBar";
 import { usePomodoro } from "../components/timer/usePomodoro";
 import { clockOf, mondayOf, shiftDate, toDateString } from "../lib/date";
 import {
@@ -20,6 +19,8 @@ import {
   timerRecordSetNote,
   timerStats,
 } from "../lib/ipc";
+
+const RING_LENGTH = Math.round(2 * Math.PI * 96);
 
 function mmss(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -189,23 +190,33 @@ export default function TimerPage() {
             ))}
           </div>
 
-          <div className="timer-face">
-            <div
-              className={`timer-display${running ? " neu-pulse" : ""}`}
-              role="timer"
-              aria-label={`${TIMER_MODE_LABEL[timer.mode]}剩余时间`}
-            >
-              {mmss(timer.remainingMs)}
+          <div className="timer-ring-wrap">
+            {running && <div className="timer-halo" aria-hidden />}
+            <svg className="timer-ring" viewBox="0 0 216 216" aria-hidden>
+              <circle className="track" cx="108" cy="108" r="96" />
+              <circle
+                className="bar"
+                cx="108"
+                cy="108"
+                r="96"
+                strokeDasharray={RING_LENGTH}
+                strokeDashoffset={RING_LENGTH * (1 - timer.progress)}
+              />
+            </svg>
+            <div className="timer-ring-center">
+              <div
+                className={`timer-display${running ? " neu-pulse" : ""}`}
+                role="timer"
+                aria-label={`${TIMER_MODE_LABEL[timer.mode]}剩余时间`}
+                aria-live="off"
+              >
+                {mmss(timer.remainingMs)}
+              </div>
+              <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                {statusText} · <span className="num">{Math.round(timer.progress * 100)}%</span>
+              </p>
             </div>
-            <p className="muted" style={{ marginTop: "var(--space-2)" }}>
-              {statusText}
-            </p>
           </div>
-
-          <ProgressBar
-            value={Math.round(timer.progress * 100)}
-            label={`${TIMER_MODE_LABEL[timer.mode]}进度`}
-          />
 
           <div
             style={{

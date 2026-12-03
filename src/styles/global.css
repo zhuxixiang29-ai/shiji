@@ -83,6 +83,19 @@ h4 {
   letter-spacing: -0.035em;
 }
 
+/* 页面标题下一截章节色短线：只认页面根节点的 .page-header，不波及对话框 */
+[data-chapter] .page > .page-header .riso-title {
+  background-image: linear-gradient(
+    90deg,
+    var(--chapter, var(--color-accent)),
+    transparent
+  );
+  background-repeat: no-repeat;
+  background-size: 34px 3px;
+  background-position: 0 100%;
+  padding-bottom: 9px;
+}
+
 .riso-title-blue {
   color: var(--color-accent-text);
 }
@@ -185,6 +198,39 @@ time {
 
 .btn-ghost:active {
   box-shadow: var(--shadow-inset-sm);
+}
+
+
+/* ============ 章节色：页面根节点声明 data-chapter，内部按需取用 ============ */
+[data-chapter="today"] {
+  --chapter: var(--color-chapter-today);
+}
+[data-chapter="plan"] {
+  --chapter: var(--color-chapter-plan);
+}
+[data-chapter="focus"] {
+  --chapter: var(--color-chapter-focus);
+}
+[data-chapter="review"] {
+  --chapter: var(--color-chapter-review);
+}
+[data-chapter="diary"] {
+  --chapter: var(--color-chapter-diary);
+}
+[data-chapter="weekly"] {
+  --chapter: var(--color-chapter-weekly);
+}
+[data-chapter="history"] {
+  --chapter: var(--color-chapter-history);
+}
+[data-chapter="path"] {
+  --chapter: var(--color-chapter-path);
+}
+[data-chapter="skill"] {
+  --chapter: var(--color-chapter-skill);
+}
+[data-chapter="settings"] {
+  --chapter: var(--color-chapter-settings);
 }
 
 /* ============ 卡片：与背景同色，靠光影立起 ============ */
@@ -329,9 +375,15 @@ time {
 }
 
 .metric-tile-accent {
-  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-deep));
+  background: linear-gradient(
+    145deg,
+    var(--chapter, var(--color-accent)),
+    color-mix(in srgb, var(--chapter, var(--color-accent)) 84%, #000000)
+  );
   border-color: transparent;
-  box-shadow: var(--shadow-brand);
+  box-shadow:
+    0 10px 22px color-mix(in srgb, var(--chapter, var(--color-accent)) 30%, transparent),
+    -8px -8px 18px var(--color-nm-light);
 }
 
 .metric-tile-accent .metric-value,
@@ -405,10 +457,37 @@ time {
 }
 
 .progress-fill {
+  position: relative;
   height: 100%;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-deep));
+  background: linear-gradient(
+    90deg,
+    var(--chapter, var(--color-accent)),
+    color-mix(in srgb, var(--chapter, var(--color-accent)) 74%, #ffffff)
+  );
   transition: width var(--motion-base) var(--motion-ease);
+}
+
+/* 进行中的流光：静止完成态不加，避免一直闪 */
+.progress-fill.is-busy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, #ffffff 55%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: progress-sheen 1.8s ease-in-out infinite;
+}
+
+@keyframes progress-sheen {
+  to {
+    transform: translateX(100%);
+  }
 }
 
 /* 骨架屏 */
@@ -536,8 +615,14 @@ time {
 .nav-link-active,
 .nav-link-active:hover {
   color: var(--color-on-accent);
-  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-deep));
-  box-shadow: var(--shadow-brand);
+  background: linear-gradient(
+    145deg,
+    var(--chapter, var(--color-accent)),
+    color-mix(in srgb, var(--chapter, var(--color-accent)) 85%, #000000)
+  );
+  box-shadow:
+    0 8px 20px color-mix(in srgb, var(--chapter, var(--color-accent)) 32%, transparent),
+    -6px -6px 16px var(--color-nm-light);
   transform: none;
 }
 
@@ -649,6 +734,126 @@ time {
 
 .timer-record:last-child {
   border-bottom: none;
+}
+
+
+/* ============ 交互微动效：涟漪、错峰入场、勾选描边、计时环 ============ */
+.btn {
+  position: relative;
+  overflow: hidden;
+  --ripple: color-mix(in srgb, var(--chapter, var(--color-accent)) 26%, transparent);
+}
+
+.btn-primary,
+.btn-danger {
+  --ripple: color-mix(in srgb, #ffffff 48%, transparent);
+}
+
+/* 涟漪：落点由 JS 给坐标，扩散用 transform，不触发重排 */
+.ripple-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ripple);
+  transform: translate(-50%, -50%) scale(1);
+  pointer-events: none;
+  animation: ripple-out 560ms ease-out forwards;
+}
+
+@keyframes ripple-out {
+  to {
+    transform: translate(-50%, -50%) scale(24);
+    opacity: 0;
+  }
+}
+
+/* 列表错峰入场：延迟由行内 style 给，最多 6 行后不再叠加 */
+.stagger-item {
+  animation: card-enter 420ms var(--motion-ease) both;
+}
+
+/* 计划勾选：方块弹一下，对勾逐段画出 */
+.plan-check.is-done svg {
+  animation: check-pop 320ms var(--motion-ease);
+}
+
+.plan-check.is-done svg path:last-child {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: check-draw 300ms ease-out 60ms forwards;
+}
+
+@keyframes check-pop {
+  from {
+    transform: scale(0.72);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 计时环 */
+.timer-ring-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: var(--space-2) 0 0;
+}
+
+.timer-ring {
+  width: 216px;
+  height: 216px;
+  transform: rotate(-90deg);
+}
+
+.timer-ring circle {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.timer-ring .track {
+  stroke: var(--color-bg-sunken);
+  stroke-width: 9;
+}
+
+.timer-ring .bar {
+  stroke: var(--chapter, var(--color-accent));
+  stroke-width: 9;
+  transition: stroke-dashoffset 480ms linear;
+}
+
+.timer-halo {
+  position: absolute;
+  width: 192px;
+  height: 192px;
+  border-radius: 50%;
+  animation: timer-halo 2600ms ease-out infinite;
+}
+
+@keyframes timer-halo {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--chapter, var(--color-accent)) 26%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 22px color-mix(in srgb, var(--chapter, var(--color-accent)) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--chapter, var(--color-accent)) 0%, transparent);
+  }
+}
+
+.timer-ring-center {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
 }
 
 /* 滚动条：细、随主题 */

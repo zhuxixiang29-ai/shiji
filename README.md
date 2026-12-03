@@ -91,6 +91,7 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 
 - 视觉：柔性浮雕 Soft Neumorphism（浅紫底 `#EEF1FF`、左上白光 + 右下冷影、大圆角、无描边），品牌蓝 `#3B5BFF`，标题字 Sora 已随包内置（`public/fonts`），离线可用
 - 浮雕词汇：`.neu-raised` / `.neu-raised-sm` / `.neu-pressed` / `.neu-pressed-sm` / `.neu-press` / `.neu-circle` / `.neu-frosted` / `.neu-pulse`，直接叠在任意容器上即可，颜色一律走令牌（`shadow-*` 在 light / dark 各落一份实色，避免深色沿用浅色阴影）
+- 章节色：`App.tsx` 按路由给 `.app-shell` 写 `data-chapter`，全局样式里由 `[data-chapter]` 提供 `--chapter`；导航选中、页标题短线、首块指标、进度条、计时环都吃这个变量，任一容器也可自带 `data-chapter` 局部覆盖
 - 所有颜色/字号/间距/圆角/阴影/动效时长走 Token，组件禁止内联硬编码
 - 一个按钮样式、一个卡片样式、一套圆角刻度
 - 尊重 `prefers-reduced-motion`；文字对比度 WCAG AA（高饱和色仅作强调与纹理）

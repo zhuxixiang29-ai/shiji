@@ -7,6 +7,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { PlanRow, nextStatus } from "../components/plan/PlanRow";
+import { CountUp } from "../components/ui/CountUp";
 import { PlanFormDialog } from "../components/plan/PlanFormDialog";
 import {
   PLAN_PRIORITY_LABEL,
@@ -149,9 +150,14 @@ export default function PlansPage() {
           { label: "进行中", value: stats?.doing ?? 0 },
           { label: "本周待完成", value: stats?.week_pending ?? 0 },
           { label: "已逾期", value: stats?.overdue ?? 0 },
-        ].map((it) => (
-          <div key={it.label} className="metric-tile">
-            <span className="metric-value">{it.value}</span>
+        ].map((it, i) => (
+          <div
+            key={it.label}
+            className={i === 0 ? "metric-tile metric-tile-accent" : "metric-tile"}
+          >
+            <span className="metric-value">
+              <CountUp value={it.value} />
+            </span>
             <span className="metric-label">{it.label}</span>
           </div>
         ))}
@@ -262,9 +268,10 @@ export default function PlansPage() {
                 <span className="num">{items.length}</span> 条
               </span>
             </div>
-            {items.map((p) => (
+            {items.map((p, i) => (
               <PlanRow
                 key={p.id}
+                index={i}
                 plan={p}
                 busy={busy}
                 onToggleDone={(plan) =>

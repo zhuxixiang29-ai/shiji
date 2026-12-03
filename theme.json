@@ -34,7 +34,17 @@
     "shadow-inset": "inset 5px 5px 11px #C2C9E6, inset -5px -5px 11px #FFFFFF",
     "shadow-inset-sm": "inset 3px 3px 7px #C2C9E6, inset -3px -3px 7px #FFFFFF",
     "shadow-raised-sm": "4px 4px 8px #C2C9E6, -4px -4px 8px #FFFFFF",
-    "shadow-brand": "10px 12px 26px rgba(59, 91, 255, 0.32), -8px -8px 18px #FFFFFF"
+    "shadow-brand": "10px 12px 26px rgba(59, 91, 255, 0.32), -8px -8px 18px #FFFFFF",
+    "color-chapter-today": "#3B5BFF",
+    "color-chapter-plan": "#0E8577",
+    "color-chapter-focus": "#C2410C",
+    "color-chapter-review": "#0E7A57",
+    "color-chapter-diary": "#B83A65",
+    "color-chapter-weekly": "#4F5FD8",
+    "color-chapter-history": "#4E567E",
+    "color-chapter-path": "#1F6F8B",
+    "color-chapter-skill": "#6B4FC4",
+    "color-chapter-settings": "#5B6390"
   },
   "dark": {
     "color-bg-base": "#191E2F",
@@ -64,7 +74,17 @@
     "shadow-inset": "inset 5px 5px 11px #0D1120, inset -5px -5px 11px #242C48",
     "shadow-inset-sm": "inset 3px 3px 7px #0D1120, inset -3px -3px 7px #242C48",
     "shadow-raised-sm": "4px 4px 8px #0D1120, -4px -4px 8px #242C48",
-    "shadow-brand": "10px 12px 26px rgba(9, 14, 40, 0.55), -8px -8px 18px #242C48"
+    "shadow-brand": "10px 12px 26px rgba(9, 14, 40, 0.55), -8px -8px 18px #242C48",
+    "color-chapter-today": "#8AA0FF",
+    "color-chapter-plan": "#4ED0B4",
+    "color-chapter-focus": "#FF9F5A",
+    "color-chapter-review": "#6FD3A0",
+    "color-chapter-diary": "#FF95B8",
+    "color-chapter-weekly": "#9BAAFF",
+    "color-chapter-history": "#9AA5CA",
+    "color-chapter-path": "#6CC0DC",
+    "color-chapter-skill": "#B79CF8",
+    "color-chapter-settings": "#9AA3C6"
   },
   "shared": {
     "font-title": "\"Sora\", \"PingFang SC\", \"Noto Sans SC\", \"Hiragino Sans GB\", sans-serif",

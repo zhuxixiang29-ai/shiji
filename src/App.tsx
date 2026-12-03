@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { HashRouter, NavLink, Route, Routes } from "react-router-dom";
+import { HashRouter, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import {
   CalendarCheck,
   CalendarRange,
@@ -25,18 +25,72 @@ import SkillsPage from "./pages/SkillsPage";
 import SettingsPage from "./pages/SettingsPage";
 import { useThemeStore } from "./theme/useTheme";
 
+/** 每个模块一个色相：导航选中、页标题短线、首块指标都取用 --chapter。 */
 const NAV = [
-  { to: "/", label: "今日", icon: CalendarCheck },
-  { to: "/plans", label: "计划", icon: ListTodo },
-  { to: "/timer", label: "专注", icon: TimerIcon },
-  { to: "/review", label: "复习", icon: Layers },
-  { to: "/diary", label: "日记", icon: NotebookPen },
-  { to: "/weekly", label: "周报", icon: CalendarRange },
-  { to: "/history", label: "历史", icon: History },
-  { to: "/paths", label: "路径", icon: Map },
-  { to: "/skills", label: "技能", icon: Sprout },
-  { to: "/settings", label: "设置", icon: Settings },
+  { to: "/", label: "今日", icon: CalendarCheck, chapter: "today" },
+  { to: "/plans", label: "计划", icon: ListTodo, chapter: "plan" },
+  { to: "/timer", label: "专注", icon: TimerIcon, chapter: "focus" },
+  { to: "/review", label: "复习", icon: Layers, chapter: "review" },
+  { to: "/diary", label: "日记", icon: NotebookPen, chapter: "diary" },
+  { to: "/weekly", label: "周报", icon: CalendarRange, chapter: "weekly" },
+  { to: "/history", label: "历史", icon: History, chapter: "history" },
+  { to: "/paths", label: "路径", icon: Map, chapter: "path" },
+  { to: "/skills", label: "技能", icon: Sprout, chapter: "skill" },
+  { to: "/settings", label: "设置", icon: Settings, chapter: "settings" },
 ];
+
+/** 子路由跟随父模块的色相。 */
+function chapterOf(pathname: string): string {
+  if (pathname.startsWith("/plans")) return "plan";
+  const hit = NAV.find((n) => n.to !== "/" && pathname.startsWith(n.to));
+  return hit?.chapter ?? "today";
+}
+
+function Shell() {
+  const { pathname } = useLocation();
+  const chapter = chapterOf(pathname);
+
+  return (
+    <div className="app-shell" data-chapter={chapter}>
+      <aside className="app-nav">
+        <div className="app-brand">
+          <h1 className="riso-title">拾级</h1>
+        </div>
+        <nav aria-label="主导航">
+          {NAV.map(({ to, label, icon: Icon, chapter: navChapter }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/"}
+              data-chapter={navChapter}
+              className={({ isActive }) =>
+                isActive ? "nav-link nav-link-active" : "nav-link"
+              }
+            >
+              <Icon size={18} strokeWidth={2} aria-hidden />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+      <main className="app-main">
+        <Routes>
+          <Route path="/" element={<TodayPage />} />
+          <Route path="/plans" element={<PlansPage />} />
+          <Route path="/timer" element={<TimerPage />} />
+          <Route path="/plans/import" element={<PlanImportPage />} />
+          <Route path="/review" element={<ReviewPage />} />
+          <Route path="/diary" element={<DiaryPage />} />
+          <Route path="/weekly" element={<WeeklyPage />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/paths" element={<PathsPage />} />
+          <Route path="/skills" element={<SkillsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
 
 export default function App() {
   useEffect(() => {
@@ -45,43 +99,7 @@ export default function App() {
 
   return (
     <HashRouter>
-      <div className="app-shell">
-        <aside className="app-nav">
-          <div className="app-brand">
-            <h1 className="riso-title">拾级</h1>
-          </div>
-          <nav aria-label="主导航">
-            {NAV.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === "/"}
-                className={({ isActive }) =>
-                  isActive ? "nav-link nav-link-active" : "nav-link"
-                }
-              >
-                <Icon size={18} strokeWidth={2} aria-hidden />
-                <span>{label}</span>
-              </NavLink>
-            ))}
-          </nav>
-        </aside>
-        <main className="app-main">
-          <Routes>
-            <Route path="/" element={<TodayPage />} />
-            <Route path="/plans" element={<PlansPage />} />
-            <Route path="/timer" element={<TimerPage />} />
-            <Route path="/plans/import" element={<PlanImportPage />} />
-            <Route path="/review" element={<ReviewPage />} />
-            <Route path="/diary" element={<DiaryPage />} />
-            <Route path="/weekly" element={<WeeklyPage />} />
-            <Route path="/history" element={<HistoryPage />} />
-            <Route path="/paths" element={<PathsPage />} />
-            <Route path="/skills" element={<SkillsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-          </Routes>
-        </main>
-      </div>
+      <Shell />
     </HashRouter>
   );
 }

@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>拾级 · 交互方案样张</title>
+<style>
+/* 由 scripts/build-theme.mjs 自动生成，禁止手改。视觉真源：theme.json */
+
+:root {
+  --color-bg-base: #EEF1FF;
+  --color-bg-surface: #EEF1FF;
+  --color-bg-sunken: #E6EAFB;
+  --color-text-primary: #1B2247;
+  --color-text-muted: #5B6390;
+  --color-border-default: #CFD6EE;
+  --color-accent: #3B5BFF;
+  --color-accent-deep: #2440D6;
+  --color-accent-text: #2B46D9;
+  --color-accent-soft: #DDE4FF;
+  --color-nm-light: #FFFFFF;
+  --color-nm-dark: #C2C9E6;
+  --color-placeholder: #858EB4;
+  --color-success: #0E7A57;
+  --color-danger: #C01A57;
+  --color-chart-series-1: #3B5BFF;
+  --color-chart-series-2: #7D90FF;
+  --color-chart-series-3: #12A594;
+  --color-chart-series-4: #E8A13A;
+  --color-on-accent: #FFFFFF;
+  --shadow-input: inset 6px 6px 13px #B3BBD9, inset -6px -6px 13px #FFFFFF;
+  --shadow-input-focus: inset 2px 2px 6px #BFC6E0, inset -2px -2px 6px #FFFFFF;
+  --shadow-card: 10px 10px 22px #C2C9E6, -10px -10px 22px #FFFFFF;
+  --shadow-card-hover: 13px 13px 28px #C2C9E6, -13px -13px 28px #FFFFFF;
+  --shadow-inset: inset 5px 5px 11px #C2C9E6, inset -5px -5px 11px #FFFFFF;
+  --shadow-inset-sm: inset 3px 3px 7px #C2C9E6, inset -3px -3px 7px #FFFFFF;
+  --shadow-raised-sm: 4px 4px 8px #C2C9E6, -4px -4px 8px #FFFFFF;
+  --shadow-brand: 10px 12px 26px rgba(59, 91, 255, 0.32), -8px -8px 18px #FFFFFF;
+
+  --font-title: "Sora", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+  --font-body: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Menlo", monospace;
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-md: 15px;
+  --font-size-lg: 17px;
+  --font-size-xl: 22px;
+  --font-size-xxl: 30px;
+  --font-size-display: 40px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 44px;
+  --radius-sm: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+  --border-width: 1px;
+  --motion-slow: 300ms;
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="dark"] {
+  --color-bg-base: #191E2F;
+  --color-bg-surface: #1E2438;
+  --color-bg-sunken: #151A29;
+  --color-text-primary: #E9EDFF;
+  --color-text-muted: #A6AED3;
+  --color-border-default: #2E3654;
+  --color-accent: #7D90FF;
+  --color-accent-deep: #4C6BFF;
+  --color-accent-text: #AEB9FF;
+  --color-accent-soft: #2A3358;
+  --color-nm-light: #242C48;
+  --color-nm-dark: #0D1120;
+  --color-placeholder: #8792BA;
+  --color-success: #4FD1A5;
+  --color-danger: #FF7FA6;
+  --color-chart-series-1: #7D90FF;
+  --color-chart-series-2: #A9B7FF;
+  --color-chart-series-3: #4FD1A5;
+  --color-chart-series-4: #E8B45A;
+  --color-on-accent: #10152A;
+  --shadow-input: inset 5px 5px 12px #05080F, inset -5px -5px 12px rgba(124, 146, 210, 0.14);
+  --shadow-input-focus: inset 2px 2px 6px #05080F, inset -2px -2px 6px rgba(124, 146, 210, 0.10);
+  --shadow-card: 10px 10px 22px #0D1120, -10px -10px 22px #242C48;
+  --shadow-card-hover: 13px 13px 28px #0D1120, -13px -13px 28px #242C48;
+  --shadow-inset: inset 5px 5px 11px #0D1120, inset -5px -5px 11px #242C48;
+  --shadow-inset-sm: inset 3px 3px 7px #0D1120, inset -3px -3px 7px #242C48;
+  --shadow-raised-sm: 4px 4px 8px #0D1120, -4px -4px 8px #242C48;
+  --shadow-brand: 10px 12px 26px rgba(9, 14, 40, 0.55), -8px -8px 18px #242C48;
+}
+
+/* 拾级 · 全局样式。视觉真源：theme.json → tokens.css；此处只做组合，不写死颜色与字号。 */
+
+/* Sora 本地打包：只含拉丁子集，中文仍走系统苹方，离线可用 */
+@font-face {
+  font-family: "Sora";
+  src: url("/fonts/sora-var.woff2") format("woff2-variations");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* 让原生控件（日期选择器、下拉弹层、滚动条）跟随当前主题深浅 */
+:root {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--font-size-md);
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-base);
+  /* 环境光：右上品牌辉光 + 左下极淡冷光，模拟参考稿的舞台氛围 */
+  background-image:
+    radial-gradient(
+      circle at 88% -12%,
+      color-mix(in srgb, var(--color-accent) 16%, transparent),
+      transparent 56%
+    ),
+    radial-gradient(
+      circle at -8% 108%,
+      color-mix(in srgb, var(--color-accent) 9%, transparent),
+      transparent 52%
+    );
+  background-attachment: fixed;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 标题层级：几何无衬线，紧字距 */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-title);
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+}
+
+h1 {
+  font-size: var(--font-size-xxl);
+}
+h2 {
+  font-size: var(--font-size-xl);
+}
+h3 {
+  font-size: var(--font-size-lg);
+}
+h4 {
+  font-size: var(--font-size-md);
+}
+
+/* 页面主标题：原 riso 错位标题，改为无阴影的紧排大字 */
+.riso-title {
+  font-family: var(--font-title);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.riso-title-blue {
+  color: var(--color-accent-text);
+}
+
+/* 数字：标题字族 + 等宽数字，避免跳动 */
+.num,
+time {
+  font-family: var(--font-title);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* 焦点态可见（WCAG）：浮雕不影响键盘可见性 */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ============ 按钮：凸起 → 按下凹陷 ============ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  font-family: var(--font-body);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  border: var(--border-width) solid color-mix(in srgb, var(--color-nm-light) 55%, transparent);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  white-space: nowrap;
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.btn:active {
+  transform: translateY(0) scale(0.985);
+  box-shadow: var(--shadow-inset);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: var(--shadow-card);
+}
+
+.btn-primary {
+  color: var(--color-on-accent);
+  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-deep));
+  border-color: transparent;
+  box-shadow: var(--shadow-brand);
+}
+
+.btn-primary:hover {
+  box-shadow: var(--shadow-brand);
+  filter: brightness(1.04);
+}
+
+.btn-primary:active {
+  box-shadow: var(--shadow-inset-sm);
+  filter: brightness(0.97);
+}
+
+.btn-danger {
+  color: #ffffff;
+  background: var(--color-danger);
+  border-color: transparent;
+  box-shadow:
+    8px 8px 18px color-mix(in srgb, var(--color-danger) 32%, transparent),
+    -6px -6px 16px var(--color-nm-light);
+}
+
+.btn-ghost {
+  color: var(--color-text-muted);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.btn-ghost:hover {
+  color: var(--color-accent-text);
+  background: var(--color-accent-soft);
+  box-shadow: none;
+  transform: none;
+}
+
+.btn-ghost:active {
+  box-shadow: var(--shadow-inset-sm);
+}
+
+/* ============ 卡片：与背景同色，靠光影立起 ============ */
+.card {
+  background: var(--color-bg-surface);
+  border: var(--border-width) solid color-mix(in srgb, var(--color-nm-light) 65%, transparent);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-card);
+}
+
+.card-interactive {
+  cursor: pointer;
+  transition:
+    transform var(--motion-base) var(--motion-ease),
+    box-shadow var(--motion-base) var(--motion-ease);
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* 按下时沉回去：卡片自己就是个按键 */
+.card-interactive:active {
+  transform: translateY(0);
+  box-shadow: var(--shadow-inset-sm);
+}
+
+/* 凹陷面板：用于输入区、内嵌列表 */
+.panel-inset {
+  background: var(--color-bg-sunken);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-inset);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* ============ 浮雕工具层：一凸一凹各两档，可叠在任意容器上 ============ */
+.neu-raised {
+  box-shadow: var(--shadow-card);
+}
+
+.neu-raised-sm {
+  box-shadow: var(--shadow-raised-sm);
+}
+
+.neu-pressed {
+  box-shadow: var(--shadow-inset);
+}
+
+.neu-pressed-sm {
+  box-shadow: var(--shadow-inset-sm);
+}
+
+.neu-circle {
+  border-radius: 50%;
+}
+
+/* 可点区域：悬停时浮雕变浅（像指尖刚碰到），按下整块凹进去 */
+.neu-press {
+  cursor: pointer;
+  transition:
+    box-shadow var(--motion-base) var(--motion-ease),
+    transform var(--motion-base) var(--motion-ease);
+}
+
+.neu-press:hover {
+  box-shadow: var(--shadow-raised-sm);
+}
+
+.neu-press:active {
+  box-shadow: var(--shadow-inset-sm);
+  transform: translateY(1px);
+}
+
+/* 毛玻璃：叠在图片或滚动内容上时用 */
+.neu-frosted {
+  background: color-mix(in srgb, var(--color-bg-surface) 62%, transparent);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+}
+
+/* 呼吸：用于「正在进行中」的状态提示，不做位移只做明暗 */
+@keyframes neu-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+.neu-pulse {
+  animation: neu-pulse 2.4s ease-in-out infinite;
+}
+
+/* 徽标：柔和色块，不再描边 */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-3);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-accent-text);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-pill);
+}
+
+/* 指标块：今日概览、周报数字用 */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-4);
+}
+
+.metric-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--color-bg-sunken) 70%, var(--color-bg-surface));
+  border-radius: var(--radius-sm);
+  /* 卡内再抬一层会脏：指标块改用凹陷，与卡片形成一凸一凹 */
+  box-shadow: var(--shadow-inset-sm);
+}
+
+.metric-value {
+  font-family: var(--font-title);
+  font-size: var(--font-size-xxl);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.metric-label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.metric-tile-accent {
+  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-deep));
+  border-color: transparent;
+  box-shadow: var(--shadow-brand);
+}
+
+.metric-tile-accent .metric-value,
+.metric-tile-accent .metric-label {
+  color: var(--color-on-accent);
+}
+
+/* ============ 表单控件：凹陷（聚焦时凹得更浅，像被轻轻抬起） ============ */
+.input,
+.select,
+.textarea {
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  font-family: var(--font-body);
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--color-bg-sunken) 86%, var(--color-nm-dark));
+  border: var(--border-width) solid transparent;
+  min-height: 42px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-input);
+  transition:
+    box-shadow var(--motion-slow) ease-in-out,
+    background-color var(--motion-slow) ease-in-out;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 400;
+}
+
+.select {
+  /* 原生 select 的玻璃质感在深色下像贴了块亮片，换成自绘箭头 */
+  appearance: none;
+  padding-right: var(--space-6);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'><path d='M1 1.5 6 6.5 11 1.5' stroke='%23717BA6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right var(--space-4) center;
+}
+
+.input::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.input::-webkit-calendar-picker-indicator:hover {
+  opacity: 0.9;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  /* 阴影收紧 = 指尖按下去那一瞬的浅坑；再叠一圈品牌光保证键盘可见 */
+  background: var(--color-bg-sunken);
+  outline: none;
+  box-shadow:
+    var(--shadow-input-focus),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+/* 进度条：凹槽 + 品牌渐变填充 */
+.progress {
+  height: 10px;
+  background: var(--color-bg-sunken);
+  border: var(--border-width) solid color-mix(in srgb, var(--color-nm-light) 38%, transparent);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-inset-sm);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-deep));
+  transition: width var(--motion-base) var(--motion-ease);
+}
+
+/* 骨架屏 */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-bg-sunken) 25%,
+    var(--color-bg-surface) 50%,
+    var(--color-bg-sunken) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.4s linear infinite;
+  border-radius: var(--radius-sm);
+  min-height: var(--space-4);
+}
+
+@keyframes skeleton-sweep {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* 卡片进场动画：每页最多一次 */
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-enter {
+  animation: card-enter var(--motion-base) var(--motion-ease) both;
+}
+
+/* 尊重 prefers-reduced-motion：动效静止，内容全部可见 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .animate-enter {
+    opacity: 1;
+    transform: none;
+  }
+
+  .skeleton {
+    animation: none;
+    background: var(--color-bg-sunken);
+  }
+}
+
+/* ============ 应用壳：左侧导航 + 主区 ============ */
+.app-shell {
+  display: flex;
+  height: 100%;
+}
+
+.app-nav {
+  width: 208px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-4);
+  background: transparent;
+}
+
+.app-brand {
+  padding: 0 var(--space-3);
+}
+
+.app-brand h1 {
+  font-size: var(--font-size-xl);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.app-nav nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-pill);
+  transition:
+    color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.nav-link:hover {
+  color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--color-nm-light) 45%, transparent);
+  box-shadow: var(--shadow-card);
+  transform: translateY(-1px);
+}
+
+.nav-link:active {
+  box-shadow: var(--shadow-inset-sm);
+  transform: none;
+}
+
+.nav-link-active,
+.nav-link-active:hover {
+  color: var(--color-on-accent);
+  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-deep));
+  box-shadow: var(--shadow-brand);
+  transform: none;
+}
+
+[data-theme="dark"] .btn-danger {
+  color: #2a0e18;
+}
+
+.app-main {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-4) var(--space-6) 0;
+}
+
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* 容器：左右内容边界对齐 */
+.container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-5);
+}
+
+/* 对话框 */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--color-text-primary) 38%, transparent);
+  /* 毛玻璃加强：背后滚动内容不再透出细节，只留色块 */
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+}
+
+.dialog-panel {
+  width: min(520px, calc(100vw - var(--space-6)));
+  max-height: calc(100vh - var(--space-7));
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.text-success {
+  color: var(--color-success);
+}
+
+.text-danger {
+  color: var(--color-danger);
+}
+
+.text-accent {
+  color: var(--color-accent-text);
+}
+
+/* 番茄钟：大字走 Token，不写死像素；数字等宽避免跳动 */
+.timer-display {
+  font-family: var(--font-title);
+  font-size: calc(var(--font-size-xxl) * 2);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-face {
+  text-align: center;
+  padding: var(--space-5) var(--space-4) var(--space-3);
+  background: color-mix(in srgb, var(--color-bg-sunken) 80%, var(--color-nm-dark));
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-inset);
+}
+
+.timer-record {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-width) solid
+    color-mix(in srgb, var(--color-border-default) 70%, transparent);
+  flex-wrap: wrap;
+}
+
+.timer-record:last-child {
+  border-bottom: none;
+}
+
+/* 滚动条：细、随主题 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-text-muted) 32%, transparent);
+  border-radius: var(--radius-pill);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-text-muted) 50%, transparent);
+  background-clip: content-box;
+}
+
+</style>
+<style>
+  body { padding: 30px 34px 56px; background: var(--color-bg-base); }
+  .demo-wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 34px; }
+  .demo-head h1 { font-family: var(--font-title); font-size: 30px; letter-spacing: -0.03em; }
+  .demo-head p { color: var(--color-text-muted); margin-top: 6px; font-size: 14px; }
+  .row { display: grid; gap: 18px; }
+  .row-3 { grid-template-columns: repeat(3, 1fr); }
+  .row-2 { grid-template-columns: 1.15fr 1fr; }
+  .sec-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 2px; }
+  .sec-title h2 { font-family: var(--font-title); font-size: 18px; }
+  .sec-title span { font-size: 12px; color: var(--color-text-muted); font-family: var(--font-mono); }
+  .note { font-size: 12.5px; color: var(--color-text-muted); line-height: 1.6; }
+
+  /* 1 章节色 */
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .sw { border-radius: var(--radius-sm); padding: 12px; background: var(--color-bg-surface); box-shadow: var(--shadow-raised-sm); }
+  .sw i { display: block; height: 34px; border-radius: 9px; margin-bottom: 8px; }
+  .sw b { font-size: 13px; display: block; }
+  .sw em { font-style: normal; font-size: 11px; color: var(--color-text-muted); font-family: var(--font-mono); }
+
+  /* 2 跟随光斑 + 倾斜 */
+  .glow-card { position: relative; overflow: hidden; padding: 20px; border-radius: var(--radius-lg);
+    background: var(--color-bg-surface); box-shadow: var(--shadow-card); transition: box-shadow .3s, transform .25s ease-out; will-change: transform; }
+  .glow-card::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgba(59,91,255,.16), transparent 62%);
+    transition: opacity .25s; }
+  .glow-card:hover::after { opacity: 1; }
+  .glow-card:hover { box-shadow: var(--shadow-card-hover); }
+
+  /* 3 磁吸按钮 + 涟漪 */
+  .magnet-area { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; min-height: 96px; }
+  .magnet-btn { position: relative; overflow: hidden; }
+
+  /* 5 数字滚动 */
+  .count { font-family: var(--font-title); font-size: 34px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+
+  /* 6 计时环 */
+  .ring-wrap { display: grid; place-items: center; padding: 6px 0 2px; }
+  .ring { width: 150px; height: 150px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-linecap: round; }
+  .ring .track { stroke: var(--color-bg-sunken); stroke-width: 10; }
+  .ring .bar { stroke: url(#ringGrad); stroke-width: 10; stroke-dasharray: 408; stroke-dashoffset: 130;
+    animation: ring-dash 6s ease-in-out infinite alternate; }
+  @keyframes ring-dash { from { stroke-dashoffset: 300; } to { stroke-dashoffset: 90; } }
+  .ring-halo { position: absolute; width: 132px; height: 132px; border-radius: 50%;
+    box-shadow: 0 0 0 0 rgba(59,91,255,.35); animation: halo 2.6s ease-out infinite; }
+  @keyframes halo { 0% { box-shadow: 0 0 0 0 rgba(59,91,255,.30); } 70% { box-shadow: 0 0 0 18px rgba(59,91,255,0); } 100% { box-shadow: 0 0 0 0 rgba(59,91,255,0); } }
+
+  /* 7 勾选 */
+  .check-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+  .check-box { width: 26px; height: 26px; border-radius: 8px; background: var(--color-bg-sunken);
+    box-shadow: var(--shadow-inset-sm); display: grid; place-items: center; transition: box-shadow .25s, background .25s; }
+  .check-box.done { background: linear-gradient(145deg, var(--color-accent), var(--color-accent-deep)); box-shadow: var(--shadow-brand); }
+  .check-box svg { width: 16px; height: 16px; }
+  .check-box path { stroke: #fff; stroke-width: 2.4; fill: none; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset .32s ease-out .06s; }
+  .check-box.done path { stroke-dashoffset: 0; }
+  .check-label { font-size: 14px; transition: color .2s, opacity .2s; }
+  .check-label.done { color: var(--color-text-muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+  /* 8 列表 stagger */
+  .stagger-list { display: grid; gap: 8px; }
+  .stagger-item { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--color-bg-surface);
+    box-shadow: var(--shadow-raised-sm); font-size: 13.5px; animation: stagger-in .42s cubic-bezier(.16,1,.3,1) both; }
+  @keyframes stagger-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* 深色对照条 */
+  .dark-strip { background: var(--color-bg-base); padding: 20px; border-radius: var(--radius-lg); }
+</style>
+</head>
+<body>
+<div class="demo-wrap">
+
+  <div class="demo-head">
+    <h1>拾级 · 交互方案样张</h1>
+    <p>鼠标在卡片、按钮、勾选框上晃一晃，能试的都能试；下面每一块对应方案里的一条，编号与文档一致。</p>
+  </div>
+
+  <!-- 1 -->
+  <section class="row">
+    <div class="sec-title"><h2>1 · 章节色</h2><span>每个模块一个色相，只用在「首块指标 + 图表 + 进度条」</span></div>
+    <div class="swatches">
+      <div class="sw"><i style="background:linear-gradient(145deg,#3B5BFF,#2440D6)"></i><b>今日</b><em>#3B5BFF</em></div>
+      <div class="sw"><i style="background:linear-gradient(145deg,#12A594,#0B7D70)"></i><b>计划</b><em>#12A594</em></div>
+      <div class="sw"><i style="background:linear-gradient(145deg,#E8A13A,#C67F1C)"></i><b>专注</b><em>#E8A13A</em></div>
+      <div class="sw"><i style="background:linear-gradient(145deg,#0E7A57,#0A5C41)"></i><b>复习</b><em>#0E7A57</em></div>
+      <div class="sw"><i style="background:linear-gradient(145deg,#7D90FF,#5566E0)"></i><b>周报</b><em>#7D90FF</em></div>
+      <div class="sw"><i style="background:linear-gradient(145deg,#E0608C,#BE3F6C)"></i><b>日记</b><em>#E0608C</em></div>
+      <div class="sw"><i style="background:linear-gradient(145deg,#5B6390,#3F466B)"></i><b>历史</b><em>#5B6390</em></div>
+      <div class="sw"><i style="background:linear-gradient(145deg,#8A6BE0,#6B4FC4)"></i><b>技能</b><em>#8A6BE0</em></div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="row row-2">
+    <div class="row">
+      <div class="sec-title"><h2>2 · 跟随光斑 + 轻倾斜</h2><span>指针进入后，卡片朝指针方向倾 ≤3°，同时有一片柔光跟着走</span></div>
+      <div class="glow-card tilt" id="tiltCard">
+        <h4 style="margin-bottom:6px">今日计划</h4>
+        <p class="note">把鼠标在卡片四角移动：卡片会轻微侧身，光斑落在指针处。离开后 0.4 秒回正。</p>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="sec-title"><h2>3 · 磁吸按钮 + 涟漪</h2><span>接近时按钮向指针偏移 4px，点击从落点扩散一圈</span></div>
+      <div class="magnet-area" id="magnetArea">
+        <button class="btn btn-primary magnet-btn" id="magnetBtn">开始专注</button>
+        <button class="btn btn-ghost magnet-btn" id="rippleBtn">记录打卡</button>
+      </div>
+      <p class="note">磁吸范围 90px 内生效；涟漪用落点坐标做 `radial-gradient`，不用 canvas。</p>
+    </div>
+  </section>
+
+  <!-- 4 + 5 -->
+  <section class="row row-3">
+    <div class="card">
+      <div class="sec-title"><h2>4 · 数字滚动</h2><span>count-up</span></div>
+      <div class="count" id="countUp">0</div>
+      <p class="note" style="margin-top:8px">从 0 缓动到目标值，600ms；数值变化时（如打卡后）再跑一次。</p>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><h2>5 · 进度条流光</h2><span>shimmer</span></div>
+      <div class="progress" style="margin-top:16px">
+        <div class="progress-fill shimmer" style="width:64%"></div>
+      </div>
+      <p class="note" style="margin-top:10px">填充里走一道斜向高光，用来表示「正在推进」，静止完成态不加。</p>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><h2>6 · 勾选动画</h2><span>点一下试</span></div>
+      <div class="check-row" id="checkRow">
+        <div class="check-box" id="checkBox"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7.5"/></svg></div>
+        <span class="check-label" id="checkLabel">复习概率论第三章</span>
+      </div>
+      <p class="note">勾选时方块填品牌色 + 对勾描边逐段画出 + 文字划掉。</p>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section class="row row-2">
+    <div class="card" style="position:relative">
+      <div class="sec-title"><h2>7 · 计时环</h2><span>SVG stroke + 光晕呼吸</span></div>
+      <div class="ring-wrap" style="position:relative">
+        <div class="ring-halo"></div>
+        <svg class="ring" viewBox="0 0 150 150">
+          <defs>
+            <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#3B5BFF"/><stop offset="100%" stop-color="#7D90FF"/>
+            </linearGradient>
+          </defs>
+          <circle class="track" cx="75" cy="75" r="65"/>
+          <circle class="bar" cx="75" cy="75" r="65"/>
+        </svg>
+        <div style="position:absolute;font-family:var(--font-title);font-weight:800;font-size:26px;letter-spacing:-.02em">18:24</div>
+      </div>
+      <p class="note" style="text-align:center">外圈光晕 2.6s 呼吸一次，停止时归零。</p>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><h2>8 · 列表错峰入场</h2><span>stagger 40ms</span></div>
+      <div class="stagger-list" id="staggerList" style="margin-top:10px"></div>
+      <button class="btn btn-ghost" style="margin-top:12px" onclick="runStagger()">重播</button>
+    </div>
+  </section>
+
+  <section class="row">
+    <div class="sec-title"><h2>9 · 深色对照</h2><span>同一套动效，深色下降低光斑与光晕强度，避免发白</span></div>
+    <div class="dark-strip" data-theme="dark">
+      <div class="row row-3">
+        <div class="glow-card" style="background:var(--color-bg-surface);box-shadow:var(--shadow-card)">
+          <h4 style="margin-bottom:6px">今日计划</h4>
+          <p class="note">深色下光斑透明度 0.16 → 0.10</p>
+        </div>
+        <button class="btn btn-primary">开始专注</button>
+        <div class="check-row">
+          <div class="check-box done"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7.5"/></svg></div>
+          <span class="check-label done" style="color:var(--color-text-muted)">复习概率论第三章</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<style>
+  .progress-fill.shimmer { position: relative; overflow: hidden; }
+  .progress-fill.shimmer::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.42) 50%, transparent 80%);
+    transform: translateX(-100%); animation: shimmer 1.8s ease-in-out infinite; }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+</style>
+
+<script>
+  // 2 倾斜 + 光斑
+  const card = document.getElementById('tiltCard');
+  card.addEventListener('pointermove', (e) => {
+    const r = card.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    card.style.setProperty('--mx', x * 100 + '%');
+    card.style.setProperty('--my', y * 100 + '%');
+    card.style.transform = `perspective(700px) rotateY(${(x - .5) * 6}deg) rotateX(${(.5 - y) * 6}deg)`;
+  });
+  card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+
+  // 3 磁吸
+  const area = document.getElementById('magnetArea');
+  const btn = document.getElementById('magnetBtn');
+  area.addEventListener('pointermove', (e) => {
+    const r = btn.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy);
+    const k = Math.max(0, 1 - d / 110);
+    btn.style.transform = `translate(${dx * k * 0.14}px, ${dy * k * 0.14}px)`;
+  });
+  area.addEventListener('pointerleave', () => { btn.style.transform = ''; });
+
+  // 3 涟漪
+  document.querySelectorAll('.magnet-btn').forEach((b) => {
+    b.addEventListener('pointerdown', (e) => {
+      const r = b.getBoundingClientRect();
+      const s = document.createElement('span');
+      s.style.cssText = `position:absolute;left:${e.clientX - r.left}px;top:${e.clientY - r.top}px;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.55);transform:translate(-50%,-50%) scale(1);transition:transform .55s ease-out,opacity .55s ease-out;pointer-events:none`;
+      b.appendChild(s);
+      requestAnimationFrame(() => { s.style.transform = 'translate(-50%,-50%) scale(26)'; s.style.opacity = '0'; });
+      setTimeout(() => s.remove(), 600);
+    });
+  });
+
+  // 4 数字滚动
+  const el = document.getElementById('countUp');
+  function countTo(target) {
+    const dur = 600, t0 = performance.now();
+    (function step(t) {
+      const p = Math.min(1, (t - t0) / dur);
+      const e = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.round(target * e);
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  countTo(37);
+
+  // 6 勾选
+  const box = document.getElementById('checkBox');
+  const label = document.getElementById('checkLabel');
+  document.getElementById('checkRow').addEventListener('click', () => {
+    box.classList.toggle('done');
+    label.classList.toggle('done');
+  });
+
+  // 8 stagger
+  const items = ['复习概率论第三章', '整理线代错题', '读完《深度工作》第 2 章', '写周报初稿', '英语听力 20 分钟'];
+  const list = document.getElementById('staggerList');
+  function runStagger() {
+    list.innerHTML = '';
+    items.forEach((t, i) => {
+      const d = document.createElement('div');
+      d.className = 'stagger-item';
+      d.textContent = t;
+      d.style.animationDelay = i * 45 + 'ms';
+      list.appendChild(d);
+    });
+  }
+  runStagger();
+</script>
+</body>
+</html>

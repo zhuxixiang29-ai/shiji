@@ -41,6 +41,8 @@ export function PriorityDot({ priority }: { priority: number }) {
 interface Props {
   plan: Plan;
   busy?: boolean;
+  /** 列表里的序号，用于错峰入场；超过 6 行不再累加延迟。 */
+  index?: number;
   onToggleDone: (plan: Plan) => void;
   onCycleStatus: (plan: Plan) => void;
   onEdit: (plan: Plan) => void;
@@ -55,18 +57,29 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 /** 计划列表的一行：勾选完成、循环状态、编辑、删除。 */
-export function PlanRow({ plan, busy, onToggleDone, onCycleStatus, onEdit, onDelete }: Props) {
+export function PlanRow({
+  plan,
+  busy,
+  index = 0,
+  onToggleDone,
+  onCycleStatus,
+  onEdit,
+  onDelete,
+}: Props) {
   const done = plan.status === "done";
   const StatusIcon = done ? CheckCircle2 : plan.status === "doing" ? CircleDot : Circle;
   const overdue = !done && plan.end_date < toDateString(new Date());
 
   return (
-    <div className="card">
+    <div
+      className="card stagger-item"
+      style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
+    >
       <div className="page-header" style={{ alignItems: "flex-start" }}>
         <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "flex-start" }}>
           <button
             type="button"
-            className="btn btn-ghost"
+            className={`btn btn-ghost plan-check${done ? " is-done" : ""}`}
             onClick={() => onToggleDone(plan)}
             disabled={busy}
             aria-label={done ? "标记未完成" : "标记已完成"}

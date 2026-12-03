@@ -1,10 +1,11 @@
 import { TodaySummary } from "../../lib/ipc";
+import { CountUp } from "../ui/CountUp";
 
 interface Props {
   summary: TodaySummary | null;
 }
 
-/** 概览条：今日计划待办 / 待复习 / 今日已学 / 连续天数。第一块用品牌色强调。 */
+/** 概览条：今日计划待办 / 待复习 / 今日已学 / 连续天数。第一块用章节色强调。 */
 export function SummaryStrip({ summary }: Props) {
   const items = [
     { label: "今日计划待办", value: summary?.plan_today_pending ?? 0, unit: "条" },
@@ -16,7 +17,9 @@ export function SummaryStrip({ summary }: Props) {
     <div className="metric-grid" role="group" aria-label="今日概览">
       {items.map((it, i) => (
         <div key={it.label} className={i === 0 ? "metric-tile metric-tile-accent" : "metric-tile"}>
-          <span className="metric-value">{it.value}</span>
+          <span className="metric-value">
+            <CountUp value={it.value} />
+          </span>
           <span className="metric-label">
             {it.label}（{it.unit}）
           </span>
