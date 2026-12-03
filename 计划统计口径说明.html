@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>计划统计口径说明 · 拾级 0.3.0</title>
+<style>
+  @page { size: A4; margin: 12mm 15mm; }
+  :root {
+    --ink: #1b1a17;
+    --muted: #6a665e;
+    --line: #d9d4c9;
+    --paper: #fbfaf6;
+    --accent: #0b3dff;
+    --soft: #f0ede4;
+    --fs: 9.3pt;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #e8e5dd;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", -apple-system, sans-serif;
+    color: var(--ink);
+    font-size: var(--fs);
+    line-height: 1.58;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 0 auto;
+    padding: 12mm 15mm;
+    background: var(--paper);
+  }
+  h1, h2 { font-family: "Songti SC", "Source Han Serif SC", "Times New Roman", serif; font-weight: 500; }
+  h1 { font-size: 17pt; margin: 0 0 2mm; letter-spacing: 0.5px; }
+  .sub {
+    color: var(--muted);
+    font-size: 8.6pt;
+    letter-spacing: 0.3px;
+    padding-bottom: 3mm;
+    border-bottom: 1.2px solid var(--ink);
+    display: flex;
+    justify-content: space-between;
+    gap: 6mm;
+  }
+  .lead {
+    margin: 3mm 0 0;
+    padding: 2.6mm 3.2mm;
+    background: var(--soft);
+    border-left: 2px solid var(--accent);
+    font-size: 9.2pt;
+    line-height: 1.62;
+  }
+  .lead strong { font-weight: 500; }
+  h2 {
+    font-size: 10.6pt;
+    margin: 4.0mm 0 1.7mm;
+    padding-bottom: 1.2mm;
+    border-bottom: 0.6px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    gap: 2.4mm;
+  }
+  h2 .no {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 8pt;
+    color: var(--accent);
+    letter-spacing: 0.4px;
+  }
+  p { margin: 0 0 1.6mm; }
+  .rule { margin-bottom: 2.2mm; }
+  .rule .name { font-weight: 500; }
+  .rule .name em {
+    font-style: normal;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 8.2pt;
+    color: var(--muted);
+    margin-left: 1.5mm;
+  }
+  code, .mono {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 8.4pt;
+    background: var(--soft);
+    padding: 0.4mm 1.2mm;
+    border-radius: 1mm;
+  }
+  .sql {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 8.4pt;
+    background: var(--soft);
+    border: 0.5px solid var(--line);
+    border-radius: 1mm;
+    padding: 1.6mm 2.5mm;
+    margin: 1.4mm 0 1.6mm;
+    color: var(--ink);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .sql b { color: var(--accent); font-weight: 500; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+    margin: 1mm 0 1.6mm;
+  }
+  th, td {
+    text-align: left;
+    padding: 1.2mm 2mm;
+    border-bottom: 0.5px solid var(--line);
+    vertical-align: top;
+  }
+  th {
+    font-weight: 500;
+    font-size: 8.4pt;
+    color: var(--muted);
+    border-bottom: 0.8px solid var(--ink);
+  }
+  td.num, th.num { text-align: right; font-family: "SF Mono", Menlo, monospace; font-size: 8.4pt; }
+  tr.total td { border-bottom: none; border-top: 0.8px solid var(--ink); font-weight: 500; }
+  .note {
+    font-size: 8.6pt;
+    color: var(--muted);
+    margin: 0 0 1mm;
+    padding-left: 2mm;
+    border-left: 1px solid var(--line);
+  }
+  ul { margin: 0; padding-left: 4.6mm; }
+  li { margin-bottom: 1.0mm; }
+  li::marker { color: var(--accent); }
+  .pair { display: flex; gap: 4mm; }
+  .pair > div { flex: 1; }
+  .tag {
+    display: inline-block;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 7.6pt;
+    color: var(--muted);
+    border: 0.5px solid var(--line);
+    border-radius: 1mm;
+    padding: 0.2mm 1.2mm;
+    margin-right: 1.2mm;
+  }
+  footer {
+    margin-top: 4.2mm;
+    padding-top: 2mm;
+    border-top: 0.8px solid var(--ink);
+    font-size: 7.4pt;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 3mm 6mm;
+    flex-wrap: wrap;
+  }
+  footer > span { min-width: 0; }
+  footer > span:last-child { white-space: nowrap; margin-left: auto; }
+  footer .mono { background: none; padding: 0; font-size: 7.6pt; }
+  @media print {
+    body { background: #fff; }
+    .page { width: auto; min-height: 0; margin: 0; padding: 0 2mm; background: #fff; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>计划统计口径说明</h1>
+  <div class="sub">
+    <span>跨周计划如何计入「总数」与「完成」</span>
+    <span>拾级 0.3.0 · 2026-12-03</span>
+  </div>
+
+  <div class="lead">
+    「总数」和「完成」是<strong>两个独立判断</strong>：总数看日期有没有覆盖这一周，完成看勾选动作发生在哪一周。
+    同一条计划因此在相邻两周里角色不同 —— 上一周可能只贡献总数，这一周才贡献完成。
+    这也是「完成 + 未完成」有时小于「总数」的原因。
+  </div>
+
+  <h2><span class="no">01</span>两条规则</h2>
+
+  <div class="rule">
+    <div class="name">规则一 · 总数看日期交集<em>week_plan_stats</em></div>
+    <p>计划只要有一天落在周内就入账；跨周计划在它覆盖的每一周各计一次。</p>
+    <div class="sql">WHERE deleted_at IS NULL AND <b>start_date &lt;= 周日</b> AND <b>end_date &gt;= 周一</b></div>
+  </div>
+
+  <div class="rule">
+    <div class="name">规则二 · 完成看勾选时间落在哪一周</div>
+    <p>要求 <code>status = 'done'</code> 且 <code>done_at</code> 的日期部分在 [周一, 周日] 内。
+      <code>done_at</code> 写入时是本地时区的 RFC3339，取前 10 位即本地日期，所以周日 23:59 勾的算本周。</p>
+  </div>
+
+  <h2><span class="no">02</span>一周示例（11-30 周一 ~ 12-06 周日）</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 12%">计划</th>
+        <th style="width: 24%">日期区间</th>
+        <th style="width: 24%">勾完成时间</th>
+        <th class="num" style="width: 12%">总数</th>
+        <th class="num" style="width: 14%">完成</th>
+        <th style="width: 14%">未完成清单</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>A</td><td>12-01 ~ 12-07</td><td>12-03（本周）</td>
+        <td class="num">+1</td><td class="num">+1</td><td>—</td>
+      </tr>
+      <tr>
+        <td>B</td><td>11-30 ~ 12-09</td><td>11-29（上周）</td>
+        <td class="num">+1</td><td class="num">+0</td><td>—</td>
+      </tr>
+      <tr>
+        <td>C</td><td>12-01 ~ 12-20</td><td>还没勾</td>
+        <td class="num">+1</td><td class="num">+0</td><td>1 条（未逾期）</td>
+      </tr>
+      <tr class="total">
+        <td colspan="3">本周合计</td>
+        <td class="num">3</td><td class="num">1 · 33%</td><td>1 条</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="note">1 + 1 ≠ 3：差的那条是 B。它的日期覆盖本周，但完成动作发生在上周，所以只贡献总数、不计完成。</p>
+
+  <h2><span class="no">03</span>四个容易踩的点</h2>
+  <ul>
+    <li><strong>只比日期，不比起止时刻。</strong>周日 23:59 完成算本周，周一 00:01 算下周。</li>
+    <li><strong>逾期只对未完成项。</strong>条件为 <code>status != 'done'</code> 且 <code>end_date &lt; 今天</code>；跨周未完成项过了截止日会一直算逾期。</li>
+    <li><strong>长任务会反复进总数。</strong>连续四周没做完就在四周各算一次分母，完成率被摊薄 —— 交集口径的固有代价。</li>
+    <li><strong>d = done 但 done_at 为空</strong>（仅手工改库可能出现）：既不计完成也不进未完成清单，总数会比「完成 + 未完成」再多 1。</li>
+  </ul>
+
+  <h2><span class="no">04</span>与计划列表页的差别</h2>
+  <p>列表页按 <code>week_start</code>（开始日所在周的周一）分组，一条计划只出现一次；周报按日期交集，覆盖几周就出现几次。
+    两种视角不算错：列表页回答「这条计划排在哪周」，周报回答「这周在推什么」。</p>
+
+  <h2><span class="no">05</span>现有取舍与两种改法</h2>
+  <div class="pair">
+    <div>
+      <p><strong>现状 · 交集口径。</strong>沿用实施计划 P4 原文。好处是当周真在推进的长任务不会隐身，代价是完成 + 未完成不一定等于总数。</p>
+    </div>
+    <div>
+      <p><span class="tag">改法一</span><strong>归入开始周。</strong>只算一次、分母干净，但长任务后几周看不到。</p>
+      <p><span class="tag">改法二</span><strong>完成不看时间。</strong>完成 + 未完成恒等于总数，但看不出本周推进了多少。</p>
+    </div>
+  </div>
+  <p class="note">建议先用一段时间，按实际感受再定。改动只涉及 <code>plan_week_stats</code> 一处，不动历史数据。</p>
+
+  <footer>
+    <span>实现：<span class="mono">commands/weekly.rs · plan_week_stats</span> ／ <span class="mono">pages/WeeklyPage.tsx</span></span>
+    <span>拾级 0.3.0</span>
+  </footer>
+
+</div>
+</body>
+</html>
