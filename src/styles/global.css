@@ -449,6 +449,30 @@ time {
     0 0 0 3px color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
+/* 行内表单：输入框吃掉剩余宽度，按钮绝不会被挤出卡片
+   （.input 是 width:100%，在 flex 行里会把按钮顶出去，必须给 min-width:0） */
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inline-form > .input {
+  /* 基准宽度给小一点：窄卡片也尽量一行放下，实在放不下才换行 */
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.inline-form > .input[type="date"] {
+  flex: 0 0 auto;
+  width: 156px;
+}
+
+.inline-form > .btn {
+  flex: 0 0 auto;
+}
+
 /* 进度条：凹槽 + 品牌渐变填充 */
 .progress {
   height: 10px;

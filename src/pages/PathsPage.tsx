@@ -137,13 +137,7 @@ export default function PathsPage() {
                     />
                   </div>
                 )}
-                <div
-                  style={{
-                    marginTop: "var(--space-4)",
-                    display: "flex",
-                    gap: "var(--space-2)",
-                  }}
-                >
+                <div className="inline-form" style={{ marginTop: "var(--space-4)" }}>
                   <input
                     className="input"
                     value={newMilestone}
@@ -157,7 +151,6 @@ export default function PathsPage() {
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
                     aria-label="截止日期"
-                    style={{ maxWidth: "180px" }}
                   />
                   <Button onClick={addMilestone} disabled={busy}>
                     添加里程碑

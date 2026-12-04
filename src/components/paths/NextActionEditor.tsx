@@ -32,7 +32,7 @@ export function NextActionEditor({ milestone }: { milestone: Milestone }) {
     );
   }
   return (
-    <div style={{ display: "flex", gap: "var(--space-2)" }}>
+    <div className="inline-form">
       <input
         className="input"
         value={value}
