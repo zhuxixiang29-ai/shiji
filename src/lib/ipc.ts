@@ -23,6 +23,10 @@ export interface Path {
   type: PathType;
   status: PathStatus;
   target_date: string | null;
+  /** 所属目标；null = 还没挂目标 */
+  goal_id: number | null;
+  /** project（项目）| stage（阶段） */
+  kind: "project" | "stage";
 }
 
 export interface Milestone {
@@ -248,6 +252,10 @@ export interface Plan {
   updated_at: string | null;
   /** 学习 / 工作 / 生活 */
   track: PlanTrack;
+  /** 挂到的目标；也可以经由 project_id 间接挂在目标下 */
+  goal_id: number | null;
+  /** 挂到的项目（Path） */
+  project_id: number | null;
   /** 挂着的标签，父在前子紧随 */
   tags: PlanTag[];
 }
@@ -295,6 +303,10 @@ export interface PlanInput {
   track?: PlanTrack | null;
   /** 标签 id；传了就是覆盖式写入 */
   tags?: number[] | null;
+  /** 目标 id；0 表示摘掉，不传表示不改 */
+  goal_id?: number | null;
+  /** 项目 id；0 表示摘掉，不传表示不改 */
+  project_id?: number | null;
 }
 
 export const PLAN_PRIORITY_LABEL: Record<number, string> = {
@@ -413,6 +425,8 @@ export const pathCreate = (input: {
   type: PathType;
   status?: PathStatus;
   target_date?: string | null;
+  goal_id?: number | null;
+  kind?: "project" | "stage";
 }) => invoke<number>("path_create", { input });
 export const pathUpdate = (input: {
   id: number;
@@ -420,6 +434,9 @@ export const pathUpdate = (input: {
   type?: PathType;
   status?: PathStatus;
   target_date?: string | null;
+  /** 0 表示摘掉目标 */
+  goal_id?: number | null;
+  kind?: "project" | "stage";
 }) => invoke<void>("path_update", { input });
 export const pathDelete = (id: number) => invoke<void>("path_delete", { id });
 
@@ -441,6 +458,174 @@ export const milestoneDelete = (id: number) =>
   invoke<void>("milestone_delete", { id });
 export const pathNextActions = () =>
   invoke<PathNextAction[]>("path_next_actions");
+
+// ============ 目标层（0.10.0） ============
+
+/** 成长领域：预置 6 个，可自定义 */
+export interface Domain {
+  id: number;
+  name: string;
+  /** 主题色的挂点（health / study / career / relation / finance / interest） */
+  key: string;
+  color_key: string;
+  ord: number;
+  /** 该领域下未归档的目标数 */
+  goal_count: number;
+}
+
+export type GoalPeriod = "year" | "quarter" | "month" | "week";
+export type GoalStatus = "idea" | "active" | "paused" | "done" | "dropped";
+
+/** 指标来源：手填 / 已完成任务数 / 累计专注分钟 / 已完成里程碑数 */
+export type MetricSource = "manual" | "tasks" | "focus_minutes" | "milestones";
+
+export interface GoalMetric {
+  id: number;
+  goal_id: number;
+  name: string;
+  unit: string | null;
+  target: number;
+  current: number;
+  source: MetricSource;
+  ord: number;
+}
+
+export interface GoalRollup {
+  project_count: number;
+  task_total: number;
+  task_done: number;
+  milestone_total: number;
+  milestone_done: number;
+  focus_minutes: number;
+}
+
+export interface Goal {
+  id: number;
+  title: string;
+  why: string | null;
+  period: GoalPeriod;
+  period_start: string;
+  period_end: string;
+  domain_id: number | null;
+  domain_name: string | null;
+  domain_key: string | null;
+  priority: number;
+  status: GoalStatus;
+  /** 手填进度 0–100 */
+  progress: number;
+  /** 从指标/任务/里程碑算出来的进度；null 表示只能看手填值 */
+  auto_progress: number | null;
+  note: string | null;
+  metrics: GoalMetric[];
+  rollup: GoalRollup;
+  created_at: string;
+  updated_at: string | null;
+}
+
+/** 目标下的项目（Path 升级后的视图） */
+export interface GoalProject {
+  id: number;
+  title: string;
+  kind: "project" | "stage";
+  type: PathType;
+  status: PathStatus;
+  target_date: string | null;
+  milestone_total: number;
+  milestone_done: number;
+  task_total: number;
+  task_done: number;
+}
+
+export interface GoalDetail {
+  goal: Goal;
+  projects: GoalProject[];
+  plans: Plan[];
+}
+
+export interface GoalInput {
+  id?: number;
+  title: string;
+  why?: string | null;
+  period: GoalPeriod;
+  /** 只当「选哪一期」用，后端会贴到本期首日 */
+  period_start?: string | null;
+  /** 自定义期末；不传按周期类型算 */
+  period_end?: string | null;
+  /** 0 表示摘掉领域 */
+  domain_id?: number | null;
+  priority?: number | null;
+  status?: GoalStatus | null;
+  progress?: number | null;
+  note?: string | null;
+}
+
+export interface MetricInput {
+  id?: number;
+  goal_id: number;
+  name: string;
+  unit?: string | null;
+  target?: number | null;
+  current?: number | null;
+  source?: MetricSource | null;
+}
+
+export const GOAL_PERIOD_LABEL: Record<GoalPeriod, string> = {
+  year: "年度",
+  quarter: "季度",
+  month: "月度",
+  week: "周",
+};
+
+export const GOAL_STATUS_LABEL: Record<GoalStatus, string> = {
+  idea: "想法",
+  active: "推进中",
+  paused: "暂停",
+  done: "已达成",
+  dropped: "已放弃",
+};
+
+export const METRIC_SOURCE_LABEL: Record<MetricSource, string> = {
+  manual: "手填",
+  tasks: "按已完成任务",
+  focus_minutes: "按专注分钟",
+  milestones: "按已完成里程碑",
+};
+
+export const domainList = () => invoke<Domain[]>("domain_list");
+export const domainSave = (input: { id?: number; name: string; key?: string | null }) =>
+  invoke<Domain>("domain_save", { input });
+export const domainDelete = (id: number) => invoke<void>("domain_delete", { id });
+
+export const goalList = (args: {
+  period?: GoalPeriod | "all" | null;
+  status?: "open" | "closed" | "all" | GoalStatus;
+  domainId?: number | null;
+} = {}) =>
+  invoke<Goal[]>("goal_list", {
+    period: args.period ?? null,
+    status: args.status ?? null,
+    domainId: args.domainId ?? null,
+  });
+
+export const goalGet = (id: number) => invoke<GoalDetail>("goal_get", { id });
+export const goalSave = (input: GoalInput) => invoke<Goal>("goal_save", { input });
+export const goalSetStatus = (id: number, status: GoalStatus) =>
+  invoke<Goal>("goal_set_status", { id, status });
+export const goalSetProgress = (id: number, progress: number) =>
+  invoke<Goal>("goal_set_progress", { id, progress });
+export const goalDelete = (id: number) => invoke<void>("goal_delete", { id });
+
+export const goalMetricSave = (input: MetricInput) =>
+  invoke<GoalMetric>("goal_metric_save", { input });
+export const goalMetricDelete = (id: number) =>
+  invoke<void>("goal_metric_delete", { id });
+export const goalMetricRefresh = (goalId: number) =>
+  invoke<GoalMetric[]>("goal_metric_refresh", { goalId });
+
+export const planUnlinked = (limit = 20) =>
+  invoke<{ total: number; plans: Plan[] }>("plan_unlinked", { limit });
+export const planLinkGoal = (ids: number[], goalId: number) =>
+  invoke<number>("plan_link_goal", { ids, goalId });
 
 // ============ review ============
 

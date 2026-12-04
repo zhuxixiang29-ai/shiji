@@ -27,7 +27,7 @@ const CLICLICK = path.join(os.homedir(), ".local", "bin", "cliclick");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const DEV = "http://localhost:1420";
 
-const NAV = ["今日", "计划", "专注", "复习", "日记", "周报", "历史", "路径", "技能", "设置"];
+const NAV = ["今日", "计划", "复习", "日记", "周报", "历史", "目标", "技能", "设置"];
 const ROUTE = ["/", "/plans", "/timer", "/review", "/diary", "/weekly", "/history", "/paths", "/skills", "/settings"];
 const ROW_Y0 = 132; // 首行中心相对窗口顶部的偏移（点）
 const ROW_H = 46; // 行距（点）

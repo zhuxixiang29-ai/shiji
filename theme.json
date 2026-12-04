@@ -53,7 +53,13 @@
     "color-grade-ink": "#15415A",
     "color-track-study": "#2D6CDF",
     "color-track-work": "#C2610C",
-    "color-track-life": "#4F8A2B"
+    "color-track-life": "#4F8A2B",
+    "color-domain-health": "#1F8A70",
+    "color-domain-study": "#2D6CDF",
+    "color-domain-career": "#C2610C",
+    "color-domain-relation": "#B83A65",
+    "color-domain-finance": "#6B4FC4",
+    "color-domain-interest": "#4F8A2B"
   },
   "dark": {
     "color-bg-base": "#191E2F",
@@ -102,7 +108,13 @@
     "color-grade-ink": "#E4F1FD",
     "color-track-study": "#7FA6FF",
     "color-track-work": "#FFB067",
-    "color-track-life": "#9BD46A"
+    "color-track-life": "#9BD46A",
+    "color-domain-health": "#5FCBA8",
+    "color-domain-study": "#7FA6FF",
+    "color-domain-career": "#FFB067",
+    "color-domain-relation": "#FF8FAE",
+    "color-domain-finance": "#B39BFF",
+    "color-domain-interest": "#9BD46A"
   },
   "shared": {
     "font-title": "\"Sora\", \"PingFang SC\", \"Noto Sans SC\", \"Hiragino Sans GB\", sans-serif",

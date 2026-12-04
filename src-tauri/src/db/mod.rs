@@ -55,6 +55,9 @@ where
 /// 数据库里的全部业务表，按父子顺序排列（父在前），备份/导出/恢复共用。
 /// `Setting` 放在最后：恢复时先清业务数据，再覆盖配置。
 pub const TABLES: &[&str] = &[
+    "Domain",
+    "Goal",
+    "GoalMetric",
     "Skill",
     "Path",
     "Milestone",
@@ -119,6 +122,7 @@ impl Db {
             include_str!("../../migrations/0008_note.sql"),
             include_str!("../../migrations/0009_weekly_form.sql"),
             include_str!("../../migrations/0010_plan_track_tags.sql"),
+            include_str!("../../migrations/0011_goal.sql"),
         ];
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = (i + 1) as i64;

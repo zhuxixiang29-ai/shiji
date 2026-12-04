@@ -449,6 +449,8 @@ mod tests {
                 note: None,
                 track: None,
                 tags: None,
+                goal_id: None,
+                project_id: None,
             },
         )
         .unwrap();

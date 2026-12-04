@@ -3,6 +3,9 @@ import { Dialog } from "../ui/Dialog";
 import { Button } from "../ui/Button";
 import { TagInput } from "./TagInput";
 import {
+  GOAL_PERIOD_LABEL,
+  Goal,
+  Path,
   PLAN_TRACK_LABEL,
   Plan,
   PlanInput,
@@ -18,6 +21,10 @@ interface Props {
   busy?: boolean;
   /** 全部标签，供输入时补全（记忆） */
   tags: PlanTag[];
+  /** 可挂的目标 */
+  goals: Goal[];
+  /** 可挂的项目（Path） */
+  projects: Path[];
   onTagsReload: () => Promise<void> | void;
   onClose: () => void;
   onSubmit: (value: PlanInput) => void;
@@ -37,6 +44,8 @@ export function PlanFormDialog({
   initial,
   busy,
   tags,
+  goals,
+  projects,
   onTagsReload,
   onClose,
   onSubmit,
@@ -49,6 +58,8 @@ export function PlanFormDialog({
   const [note, setNote] = useState("");
   const [track, setTrack] = useState<PlanTrack>("study");
   const [tagIds, setTagIds] = useState<number[]>([]);
+  const [goalId, setGoalId] = useState<number | "">("");
+  const [projectId, setProjectId] = useState<number | "">("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,6 +73,8 @@ export function PlanFormDialog({
     setNote(initial?.note ?? "");
     setTrack(initial?.track ?? "study");
     setTagIds(initial?.tags.map((t) => t.id) ?? []);
+    setGoalId(initial?.goal_id ?? "");
+    setProjectId(initial?.project_id ?? "");
     setError(null);
   }, [open, initial]);
 
@@ -95,6 +108,9 @@ export function PlanFormDialog({
       note: note.trim(),
       track,
       tags: tagIds,
+      // 0 是「摘掉」的信号；后端只存 NULL 或真 id
+      goal_id: goalId === "" ? 0 : goalId,
+      project_id: projectId === "" ? 0 : projectId,
     });
   };
 
@@ -142,6 +158,56 @@ export function PlanFormDialog({
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="plan-date-row">
+          <label>
+            <span className="muted plan-field-label">挂到目标（可留空）</span>
+            <select
+              className="select"
+              value={goalId}
+              onChange={(e) => {
+                const v = e.target.value ? Number(e.target.value) : "";
+                setGoalId(v);
+                // 换目标时，原来选的项目往往已经不在这条链上了
+                const keep = projects.find((p) => p.id === projectId);
+                if (v !== "" && keep && keep.goal_id !== v) setProjectId("");
+              }}
+            >
+              <option value="">不挂目标</option>
+              {goals.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.domain_name ? `[${g.domain_name}] ` : ""}
+                  {g.title}（{GOAL_PERIOD_LABEL[g.period]}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="muted plan-field-label">挂到项目（可留空）</span>
+            <select
+              className="select"
+              value={projectId}
+              onChange={(e) => {
+                const v = e.target.value ? Number(e.target.value) : "";
+                setProjectId(v);
+                // 选项目时顺带把目标补齐：项目本身已经挂在某个目标下
+                if (v !== "") {
+                  const p = projects.find((x) => x.id === v);
+                  if (p?.goal_id) setGoalId(p.goal_id);
+                }
+              }}
+            >
+              <option value="">不挂项目</option>
+              {projects
+                .filter((p) => goalId === "" || p.goal_id === goalId)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+            </select>
+          </label>
         </div>
 
         <div>

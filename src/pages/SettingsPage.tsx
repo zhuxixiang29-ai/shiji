@@ -179,7 +179,7 @@ export default function SettingsPage() {
       <Card>
         <h3>回收站</h3>
         <p className="muted" style={{ marginTop: "var(--space-1)", fontSize: "var(--font-size-sm)" }}>
-          删除的路径、里程碑、技能、卡片、日记与周报都先放这里，30 天内可恢复
+          删除的目标、项目、里程碑、技能、卡片、日记与周报都先放这里，30 天内可恢复
         </p>
         <div style={{ marginTop: "var(--space-3)" }}>
           <TrashPanel />

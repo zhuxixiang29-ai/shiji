@@ -342,6 +342,8 @@ mod tests {
                 note: None,
                 track: Some(track.into()),
                 tags: Some(tags),
+                goal_id: None,
+                project_id: None,
             },
         )
         .unwrap()
@@ -415,6 +417,8 @@ mod tests {
                 note: None,
                 track: None,
                 tags: None,
+                goal_id: None,
+                project_id: None,
             },
         )
         .unwrap();

@@ -1,25 +1,32 @@
 import { useState } from "react";
 import { Dialog } from "../ui/Dialog";
 import { Button } from "../ui/Button";
-import { pathCreate, PathType } from "../../lib/ipc";
+import { pathCreate } from "../../lib/ipc";
 
 interface Props {
   open: boolean;
+  /** 建出来的项目挂到哪个目标 */
+  goalId?: number | null;
   onClose: () => void;
   onCreated: () => void;
 }
 
-/** 新建路径表单对话框。 */
-export function PathFormDialog({ open, onClose, onCreated }: Props) {
+/**
+ * 新建项目（原「新建路径」）。
+ *
+ * 0.10.0 起 Path 是目标下面的「项目」，kind 区分项目与阶段；
+ * 里程碑仍然挂在项目上，不再单独占一个页面。
+ */
+export function PathFormDialog({ open, goalId, onClose, onCreated }: Props) {
   const [title, setTitle] = useState("");
-  const [type, setType] = useState<PathType>("course");
+  const [kind, setKind] = useState<"project" | "stage">("project");
   const [targetDate, setTargetDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     if (!title.trim()) {
-      setError("请填写路径名称");
+      setError("请填写项目名称");
       return;
     }
     setBusy(true);
@@ -27,8 +34,11 @@ export function PathFormDialog({ open, onClose, onCreated }: Props) {
     try {
       await pathCreate({
         title: title.trim(),
-        type,
+        // 目标下面的一律按项目算；type 只影响历史数据里的「课程/书籍」分类
+        type: "project",
+        kind,
         target_date: targetDate || null,
+        goal_id: goalId ?? null,
       });
       setTitle("");
       setTargetDate("");
@@ -44,15 +54,15 @@ export function PathFormDialog({ open, onClose, onCreated }: Props) {
   return (
     <Dialog
       open={open}
-      title="新建路径"
+      title="新建项目"
       onClose={onClose}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            取消新建
+            取消
           </Button>
           <Button variant="primary" onClick={submit} disabled={busy}>
-            创建路径
+            创建项目
           </Button>
         </>
       }
@@ -64,19 +74,18 @@ export function PathFormDialog({ open, onClose, onCreated }: Props) {
             className="input"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="例如：系统学习统计学"
+            placeholder="例如：独立完成一版校责险方案书"
           />
         </label>
         <label>
           <div style={{ marginBottom: "var(--space-1)" }}>类型</div>
           <select
             className="select"
-            value={type}
-            onChange={(e) => setType(e.target.value as PathType)}
+            value={kind}
+            onChange={(e) => setKind(e.target.value as "project" | "stage")}
           >
-            <option value="course">课程</option>
-            <option value="book">书籍</option>
             <option value="project">项目</option>
+            <option value="stage">阶段</option>
           </select>
         </label>
         <label>

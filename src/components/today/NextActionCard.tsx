@@ -1,7 +1,7 @@
 import { PathNextAction } from "../../lib/ipc";
 import { todayStr } from "./DueBadge";
 
-/** 路径下一步卡片：显示每条 active 路径的下一个未完成里程碑。 */
+/** 项目下一步卡片：显示每个进行中项目的下一个未完成里程碑。 */
 export function NextActionCard({ item }: { item: PathNextAction }) {
   const ms = item.milestone;
   const overdue = ms?.due_date && ms.due_date < todayStr();
@@ -9,7 +9,7 @@ export function NextActionCard({ item }: { item: PathNextAction }) {
     <div className="card">
       <div className="page-header">
         <h3>{item.path.title}</h3>
-        <span className="badge muted">{item.path.type}</span>
+        <span className="badge muted">{item.path.kind === "stage" ? "阶段" : "项目"}</span>
       </div>
       {ms ? (
         <div style={{ marginTop: "var(--space-2)" }}>

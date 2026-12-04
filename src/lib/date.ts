@@ -71,6 +71,35 @@ export function planRange(start: string, end: string): string {
   return start === end ? shortDate(start) : `${shortDate(start)} ~ ${shortDate(end)}`;
 }
 
+/**
+ * 周期取整：与后端 `goal::period_bounds` 同一口径。
+ * 只用于表单里的即时预览（选了「季度」就先看到 10-01 ~ 12-31），
+ * 最终写库的值仍以 Rust 那边算出的为准，两边算法要一起改。
+ */
+export function periodRange(
+  period: "year" | "quarter" | "month" | "week",
+  start: string
+): { start: string; end: string } {
+  const d = parseDate(start);
+  const y = d.getFullYear();
+  const m = d.getMonth(); // 0-11
+  const day = (yy: number, mm: number, dd: number) => toDateString(new Date(yy, mm, dd));
+  switch (period) {
+    case "year":
+      return { start: day(y, 0, 1), end: day(y, 11, 31) };
+    case "quarter": {
+      const q = Math.floor(m / 3);
+      return { start: day(y, q * 3, 1), end: day(y, q * 3 + 3, 0) };
+    }
+    case "month":
+      return { start: day(y, m, 1), end: day(y, m + 1, 0) };
+    case "week": {
+      const mon = mondayOf(start);
+      return { start: mon, end: shiftDate(mon, 6) };
+    }
+  }
+}
+
 /** 带本地时区偏移的 RFC3339，后端按本地日期归日，不能用 toISOString（会变成 UTC）。 */
 export function toLocalIsoString(d: Date): string {
   const pad = (n: number) => `${n}`.padStart(2, "0");

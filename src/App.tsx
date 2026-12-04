@@ -8,8 +8,8 @@ import {
   ListTodo,
   BookOpen,
   NotebookPen,
-  Map,
   Sprout,
+  Target,
   Settings,
 } from "lucide-react";
 import TodayPage from "./pages/TodayPage";
@@ -20,7 +20,7 @@ import DiaryPage from "./pages/DiaryPage";
 import NotesPage from "./pages/NotesPage";
 import WeeklyPage from "./pages/WeeklyPage";
 import HistoryPage from "./pages/HistoryPage";
-import PathsPage from "./pages/PathsPage";
+import GoalsPage from "./pages/GoalsPage";
 import SkillsPage from "./pages/SkillsPage";
 import SettingsPage from "./pages/SettingsPage";
 import { useThemeStore } from "./theme/useTheme";
@@ -34,7 +34,7 @@ const NAV = [
   { to: "/notes", label: "笔记", icon: BookOpen, chapter: "note" },
   { to: "/weekly", label: "周报", icon: CalendarRange, chapter: "weekly" },
   { to: "/history", label: "历史", icon: History, chapter: "history" },
-  { to: "/paths", label: "路径", icon: Map, chapter: "path" },
+  { to: "/goals", label: "目标", icon: Target, chapter: "path" },
   { to: "/skills", label: "技能", icon: Sprout, chapter: "skill" },
   { to: "/settings", label: "设置", icon: Settings, chapter: "settings" },
 ];
@@ -84,7 +84,9 @@ function Shell() {
           <Route path="/notes" element={<NotesPage />} />
           <Route path="/weekly" element={<WeeklyPage />} />
           <Route path="/history" element={<HistoryPage />} />
-          <Route path="/paths" element={<PathsPage />} />
+          <Route path="/goals" element={<GoalsPage />} />
+          {/* 旧链接不失效：0.10.0 把「路径」升级成了「目标」 */}
+          <Route path="/paths" element={<Navigate to="/goals" replace />} />
           <Route path="/skills" element={<SkillsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>

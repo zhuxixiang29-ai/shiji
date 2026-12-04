@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod backup;
 pub mod diary;
+pub mod goal;
 pub mod import;
 pub mod note;
 pub mod path;

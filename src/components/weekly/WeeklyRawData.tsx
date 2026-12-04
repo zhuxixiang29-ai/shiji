@@ -219,7 +219,7 @@ export function WeeklyRawData({ data, planStats, focus, onTakePlanSuggestions, s
         <h3>完成任务</h3>
         <div style={{ marginTop: "var(--space-3)" }}>
           {data.completed_milestones.length === 0 ? (
-            <EmptyState title="本周暂无完成任务" description="在路径页完成里程碑后会显示在这里" />
+            <EmptyState title="本周暂无完成任务" description="在目标页完成里程碑后会显示在这里" />
           ) : (
             data.completed_milestones.map((m) => (
               <p key={m.id} style={{ marginBottom: "var(--space-2)" }}>

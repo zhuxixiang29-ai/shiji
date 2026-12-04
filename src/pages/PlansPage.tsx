@@ -11,7 +11,10 @@ import { PlanRow, nextStatus } from "../components/plan/PlanRow";
 import { PlanFormDialog } from "../components/plan/PlanFormDialog";
 import { TagManagerDialog } from "../components/plan/TagManagerDialog";
 import { FocusWorkbench } from "../components/focus/FocusWorkbench";
+import { AttachPlansDialog } from "../components/goals/AttachPlansDialog";
 import {
+  Goal,
+  Path,
   PLAN_PRIORITY_LABEL,
   PLAN_TRACK_LABEL,
   Plan,
@@ -25,7 +28,10 @@ import {
   planList,
   planSetStatus,
   planStats,
+  planUnlinked,
   planUpdate,
+  goalList,
+  pathList,
   tagList,
 } from "../lib/ipc";
 import { weekGroupLabel } from "../lib/date";
@@ -63,6 +69,11 @@ export default function PlansPage() {
   const [trackCounts, setTrackCounts] = useState<Record<string, number>>({});
   const [stats, setStats] = useState<PlanStats | null>(null);
   const [tags, setTags] = useState<PlanTag[]>([]);
+  /** 目标与项目：计划表单里要能挂上去 */
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [projects, setProjects] = useState<Path[]>([]);
+  const [unlinkedTotal, setUnlinkedTotal] = useState(0);
+  const [attachOpen, setAttachOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,6 +91,18 @@ export default function PlansPage() {
     } catch {
       setTags([]);
     }
+  }, []);
+
+  /** 目标/项目只为了表单下拉与「未挂目标」提示，取不到就空着，不挡住计划页本身 */
+  const reloadLinks = useCallback(async () => {
+    const [g, p, u] = await Promise.all([
+      goalList({ status: "all" }).catch(() => [] as Goal[]),
+      pathList().catch(() => [] as Path[]),
+      planUnlinked(1).catch(() => ({ total: 0, plans: [] as Plan[] })),
+    ]);
+    setGoals(g.filter((x) => x.status !== "dropped"));
+    setProjects(p);
+    setUnlinkedTotal(u.total);
   }, []);
 
   const load = useCallback(async () => {
@@ -124,7 +147,8 @@ export default function PlansPage() {
 
   useEffect(() => {
     void reloadTags();
-  }, [reloadTags]);
+    void reloadLinks();
+  }, [reloadTags, reloadLinks]);
 
   // 周分组：按周次升序，组内保持后端排序（未完成 → 优先级 → 截止日期）
   const groups = useMemo(() => {
@@ -144,7 +168,7 @@ export default function PlansPage() {
       else await planCreate(value);
       setFormOpen(false);
       setEditing(null);
-      await Promise.all([load(), reloadTags()]);
+      await Promise.all([load(), reloadTags(), reloadLinks()]);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -333,6 +357,17 @@ export default function PlansPage() {
         </div>
       </div>
 
+      {unlinkedTotal > 0 && (
+        <div className="unlinked-bar">
+          <span>
+            有 <span className="num">{unlinkedTotal}</span> 条计划还没挂到目标，进度统计里看不到它们
+          </span>
+          <Button variant="ghost" onClick={() => setAttachOpen(true)}>
+            一键挂
+          </Button>
+        </div>
+      )}
+
       {error && <ErrorState message={error} onRetry={() => void load()} />}
 
       {loading ? (
@@ -388,12 +423,24 @@ export default function PlansPage() {
         initial={editing}
         busy={busy}
         tags={tags}
+        goals={goals}
+        projects={projects}
         onTagsReload={reloadTags}
         onClose={() => {
           setFormOpen(false);
           setEditing(null);
         }}
         onSubmit={(value) => void submit(value)}
+      />
+
+      <AttachPlansDialog
+        open={attachOpen}
+        goals={goals}
+        onClose={() => setAttachOpen(false)}
+        onDone={() => {
+          void reloadLinks();
+          void load();
+        }}
       />
 
       <TagManagerDialog

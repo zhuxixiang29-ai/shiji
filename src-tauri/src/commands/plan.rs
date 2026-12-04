@@ -1,6 +1,7 @@
 //! 学习计划中心（0.3.0 P1）：单一 Plan 表，手动增删改查 + 今日计划。
 //! 周次在写入时由 start_date 推导并落库，查询不再临时计算。
 
+use super::goal;
 use super::tag::{self, Tag};
 use crate::dates::{monday_of, parse_day, week_end};
 use crate::db::{now_iso, today, AppError, CmdResult, Db};
@@ -9,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 pub const PLAN_COLS: &str = "id, title, content, start_date, end_date, status, priority, note, \
-                             week_start, source, source_batch, done_at, ord, created_at, updated_at, track";
+                             week_start, source, source_batch, done_at, ord, created_at, updated_at, \
+                             track, goal_id, project_id";
 
 /// 三方向：学习 / 工作 / 生活。配色在前端令牌里，这里只管合法值。
 pub const TRACKS: &[&str] = &["study", "work", "life"];
@@ -41,6 +43,10 @@ pub struct Plan {
     pub updated_at: Option<String>,
     /// study / work / life
     pub track: String,
+    /// 挂到的目标（可以直接挂，也可以经由项目挂在目标下）
+    pub goal_id: Option<i64>,
+    /// 挂到的项目（Path）
+    pub project_id: Option<i64>,
     /// 挂着的标签，按「父在前、子紧随」排好
     pub tags: Vec<Tag>,
 }
@@ -56,6 +62,10 @@ pub struct PlanCreate {
     pub track: Option<String>,
     /// 标签 id；不传等于不挂标签
     pub tags: Option<Vec<i64>>,
+    /// 目标 id；0 或不传等于不挂
+    pub goal_id: Option<i64>,
+    /// 项目 id；0 或不传等于不挂
+    pub project_id: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -69,6 +79,10 @@ pub struct PlanUpdate {
     pub note: Option<String>,
     pub track: Option<String>,
     pub tags: Option<Vec<i64>>,
+    /// 目标 id；0 表示摘掉，不传表示不改
+    pub goal_id: Option<i64>,
+    /// 项目 id；0 表示摘掉，不传表示不改
+    pub project_id: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq, Default)]
@@ -82,7 +96,7 @@ pub struct PlanStats {
     pub week_pending: i64,
 }
 
-fn row_to_plan(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
+pub(crate) fn row_to_plan(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
     Ok(Plan {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -100,6 +114,8 @@ fn row_to_plan(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
         created_at: r.get(13)?,
         updated_at: r.get(14)?,
         track: r.get(15)?,
+        goal_id: r.get(16)?,
+        project_id: r.get(17)?,
         tags: Vec::new(),
     })
 }
@@ -291,10 +307,13 @@ pub fn create_plan(db: &Db, input: PlanCreate) -> CmdResult<Plan> {
     // 先落计划再挂标签：set_plan_tags 内部会自己拿锁，不能和这段共用
     let id = {
         let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+        // 关联目标/项目先校验存在性：挂到已删的 id 上，列表里点进去是空的
+        let goal_id = goal::check_goal(&conn, input.goal_id)?;
+        let project_id = goal::check_project(&conn, input.project_id)?;
         conn.execute(
             "INSERT INTO Plan(title, content, start_date, end_date, status, priority, note,
-                              week_start, source, ord, created_at, track)
-             VALUES(?1, ?2, ?3, ?4, 'todo', ?5, ?6, ?7, 'manual', 0, ?8, ?9)",
+                              week_start, source, ord, created_at, track, goal_id, project_id)
+             VALUES(?1, ?2, ?3, ?4, 'todo', ?5, ?6, ?7, 'manual', 0, ?8, ?9, ?10, ?11)",
             params![
                 title,
                 clean_opt(input.content),
@@ -304,7 +323,9 @@ pub fn create_plan(db: &Db, input: PlanCreate) -> CmdResult<Plan> {
                 clean_opt(input.note),
                 week_start,
                 now,
-                track
+                track,
+                goal_id,
+                project_id
             ],
         )?;
         conn.last_insert_rowid()
@@ -366,13 +387,26 @@ pub fn update_plan(db: &Db, input: PlanUpdate) -> CmdResult<Plan> {
         } else {
             week_start_of(&start)?
         };
+        // 0 是「摘掉」的信号：前端下拉选「不挂目标」时发 0，库里只存 NULL 或真 id
+        let goal_id = match input.goal_id {
+            Some(0) => None,
+            Some(g) => goal::check_goal(&conn, Some(g))?,
+            None => current.goal_id,
+        };
+        let project_id = match input.project_id {
+            Some(0) => None,
+            Some(pid) => goal::check_project(&conn, Some(pid))?,
+            None => current.project_id,
+        };
 
         conn.execute(
             "UPDATE Plan SET title = ?1, content = ?2, start_date = ?3, end_date = ?4, priority = ?5,
-                             note = ?6, week_start = ?7, updated_at = ?8, track = ?9
-             WHERE id = ?10",
+                             note = ?6, week_start = ?7, updated_at = ?8, track = ?9,
+                             goal_id = ?10, project_id = ?11
+             WHERE id = ?12",
             params![
-                title, content, start, end, priority, note, week_start, now_iso(), track, input.id
+                title, content, start, end, priority, note, week_start, now_iso(), track, goal_id,
+                project_id, input.id
             ],
         )?;
     }
@@ -488,9 +522,11 @@ mod tests {
                 end_date: end.map(str::to_string),
                 priority,
                 note: None,
-            
                 track: None,
-                tags: None,},
+                tags: None,
+                goal_id: None,
+                project_id: None,
+            },
         )
         .unwrap()
     }
@@ -521,9 +557,11 @@ mod tests {
                 end_date: None,
                 priority: None,
                 note: None,
-            
                 track: None,
-                tags: None,},
+                tags: None,
+                goal_id: None,
+                project_id: None,
+            },
         );
         assert!(empty.unwrap_err().0.contains("计划名称"));
 
@@ -536,9 +574,11 @@ mod tests {
                 end_date: Some("2026-12-01".into()),
                 priority: None,
                 note: None,
-            
                 track: None,
-                tags: None,},
+                tags: None,
+                goal_id: None,
+                project_id: None,
+            },
         );
         assert!(reversed.unwrap_err().0.contains("截止日期"));
 
@@ -551,9 +591,11 @@ mod tests {
                 end_date: None,
                 priority: Some(9),
                 note: None,
-            
                 track: None,
-                tags: None,},
+                tags: None,
+                goal_id: None,
+                project_id: None,
+            },
         );
         assert!(bad_priority.unwrap_err().0.contains("优先级"));
         let _ = std::fs::remove_dir_all(dir);
@@ -668,9 +710,11 @@ mod tests {
                 end_date: Some("2026-12-09".into()),
                 priority: Some(1),
                 note: None,
-            
                 track: None,
-                tags: None,},
+                tags: None,
+                goal_id: None,
+                project_id: None,
+            },
         )
         .unwrap();
         assert_eq!(same_week.week_start, "2026-11-30");
@@ -688,9 +732,11 @@ mod tests {
                 end_date: Some("2026-12-10".into()),
                 priority: None,
                 note: Some("".into()),
-            
                 track: None,
-                tags: None,},
+                tags: None,
+                goal_id: None,
+                project_id: None,
+            },
         )
         .unwrap();
         assert_eq!(moved.week_start, "2026-12-07");

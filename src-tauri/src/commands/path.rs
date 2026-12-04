@@ -11,6 +11,10 @@ pub struct PathRow {
     pub path_type: String,
     pub status: String,
     pub target_date: Option<String>,
+    /// 所属目标；None = 还没挂目标
+    pub goal_id: Option<i64>,
+    /// project（项目）| stage（阶段）
+    pub kind: String,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -43,6 +47,10 @@ pub struct PathCreate {
     pub path_type: String,
     pub status: Option<String>,
     pub target_date: Option<String>,
+    /// 挂到哪个目标
+    pub goal_id: Option<i64>,
+    /// project | stage，不传按 project
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -53,6 +61,9 @@ pub struct PathUpdate {
     pub path_type: Option<String>,
     pub status: Option<String>,
     pub target_date: Option<String>,
+    /// 0 表示摘掉目标，不传表示不改
+    pub goal_id: Option<i64>,
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,6 +89,8 @@ fn row_to_path(r: &rusqlite::Row) -> rusqlite::Result<PathRow> {
         path_type: r.get(2)?,
         status: r.get(3)?,
         target_date: r.get(4)?,
+        goal_id: r.get(5)?,
+        kind: r.get(6)?,
     })
 }
 
@@ -93,7 +106,7 @@ fn row_to_milestone(r: &rusqlite::Row) -> rusqlite::Result<Milestone> {
     })
 }
 
-const PATH_COLS: &str = "id, title, type, status, target_date";
+const PATH_COLS: &str = "id, title, type, status, target_date, goal_id, kind";
 const MS_COLS: &str = "id, path_id, title, ord, done, due_date, next_action";
 
 #[tauri::command]
@@ -135,13 +148,22 @@ pub fn path_get(db: State<Db>, id: i64) -> CmdResult<PathDetail> {
 #[tauri::command]
 pub fn path_create(db: State<Db>, input: PathCreate) -> CmdResult<i64> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    let goal_id = crate::commands::goal::check_goal(&conn, input.goal_id)?;
+    let kind = match input.kind.as_deref() {
+        None => "project".to_string(),
+        Some(k) if matches!(k, "project" | "stage") => k.to_string(),
+        Some(_) => return Err(AppError("项目类型只能是 project（项目）或 stage（阶段）".into())),
+    };
     conn.execute(
-        "INSERT INTO Path(title, type, status, target_date) VALUES(?1, ?2, ?3, ?4)",
+        "INSERT INTO Path(title, type, status, target_date, goal_id, kind)
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             input.title,
             input.path_type,
             input.status.unwrap_or_else(|| "active".into()),
-            input.target_date
+            input.target_date,
+            goal_id,
+            kind
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -161,6 +183,16 @@ pub fn path_update(db: State<Db>, input: PathUpdate) -> CmdResult<()> {
     }
     if let Some(d) = input.target_date {
         conn.execute("UPDATE Path SET target_date = ?2 WHERE id = ?1", params![input.id, d])?;
+    }
+    if let Some(g) = input.goal_id {
+        let goal_id = crate::commands::goal::check_goal(&conn, Some(g))?;
+        conn.execute("UPDATE Path SET goal_id = ?2 WHERE id = ?1", params![input.id, goal_id])?;
+    }
+    if let Some(k) = input.kind {
+        if !matches!(k.as_str(), "project" | "stage") {
+            return Err(AppError("项目类型只能是 project（项目）或 stage（阶段）".into()));
+        }
+        conn.execute("UPDATE Path SET kind = ?2 WHERE id = ?1", params![input.id, k])?;
     }
     Ok(())
 }
