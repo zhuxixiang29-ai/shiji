@@ -7,6 +7,7 @@ pub mod note;
 pub mod path;
 pub mod plan;
 pub mod plan_import;
+pub mod reminder;
 pub mod review;
 pub mod settings;
 pub mod skill;
