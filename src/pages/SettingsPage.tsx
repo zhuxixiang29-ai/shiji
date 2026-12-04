@@ -132,7 +132,7 @@ export default function SettingsPage() {
             导入外派学习指引
           </Button>
           <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            周报模板第二张表的 7 条业务要点，写进「导入」目录；已存在则不覆盖
+            模板第二张表的六条要点（教育保险 3 条、燃气 3 条），写进「导入」目录；已存在则不覆盖
           </span>
           {guideResult && (
             <span className="text-success" style={{ fontSize: "var(--font-size-sm)" }}>
