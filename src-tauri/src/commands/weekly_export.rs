@@ -241,15 +241,25 @@ fn write_section(
 
 /// 模板要求周五下班前提交：已提交用提交日，未提交按本周五算。
 fn report_date(form: &WeekForm) -> String {
+    // 单个日期不写成区间，模板里「上报日期」就是一格日期
     if let Some(at) = &form.submitted_at {
-        return period_text(&at[..10.min(at.len())], &at[..10.min(at.len())]);
+        return one_date(&at[..10.min(at.len())]);
     }
     if let Ok(d) = chrono::NaiveDate::parse_from_str(&form.week_start, "%Y-%m-%d") {
-        let friday = d + chrono::Duration::days(4);
-        let s = friday.format("%Y-%m-%d").to_string();
-        return period_text(&s, &s);
+        return one_date(&(d + chrono::Duration::days(4)).format("%Y-%m-%d").to_string());
     }
     String::new()
+}
+
+/// "2026-12-04" → "2026年12月4日"
+fn one_date(iso: &str) -> String {
+    let parts: Vec<&str> = iso.split('-').collect();
+    if parts.len() == 3 {
+        let m = parts[1].trim_start_matches('0');
+        let d = parts[2].trim_start_matches('0');
+        return format!("{}年{}月{}日", parts[0], m, d);
+    }
+    iso.to_string()
 }
 
 /// 合并单元格的接口只收 &str，数字先转成不带小数的写法。
@@ -400,4 +410,15 @@ mod tests {
         assert!(found);
         let _ = std::fs::remove_dir_all(dir);
     }
+
+
+    /// 「上报日期」是一格日期，不能写成自己到自己的区间
+    #[test]
+    fn report_date_is_a_single_date() {
+        let (db, dir) = temp_db("date");
+        let form = build_form(&db, "2026-11-30").unwrap();
+        assert_eq!(report_date(&form), "2026年12月4日");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
 }
