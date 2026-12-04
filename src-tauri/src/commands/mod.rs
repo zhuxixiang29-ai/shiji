@@ -15,6 +15,7 @@ pub mod today;
 pub mod vault;
 pub mod vault_sync;
 pub mod vault_watch;
+pub mod tag;
 pub mod weekly;
 pub mod weekly_export;
 pub mod weekly_form;

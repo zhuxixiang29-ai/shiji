@@ -1,26 +1,32 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FileUp, Plus } from "lucide-react";
+import { FileUp, Plus, Tags } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
-import { PlanRow, nextStatus } from "../components/plan/PlanRow";
 import { CountUp } from "../components/ui/CountUp";
+import { PlanRow, nextStatus } from "../components/plan/PlanRow";
 import { PlanFormDialog } from "../components/plan/PlanFormDialog";
+import { TagManagerDialog } from "../components/plan/TagManagerDialog";
+import { FocusWorkbench } from "../components/focus/FocusWorkbench";
 import {
   PLAN_PRIORITY_LABEL,
+  PLAN_TRACK_LABEL,
   Plan,
   PlanFilter,
   PlanInput,
   PlanStats,
+  PlanTag,
+  PlanTrack,
   planCreate,
   planDelete,
   planList,
   planSetStatus,
   planStats,
   planUpdate,
+  tagList,
 } from "../lib/ipc";
 import { weekGroupLabel } from "../lib/date";
 
@@ -32,48 +38,93 @@ const FILTERS: { key: PlanFilter; label: string }[] = [
   { key: "done", label: "已完成" },
 ];
 
-/** 计划中心：按周分组浏览，行内改状态，对话框增改。 */
+const TRACKS: (PlanTrack | "all")[] = ["all", "study", "work", "life"];
+
+/**
+ * 计划与专注（0.9.0 合并）。
+ *
+ * 一页里三件事：上面专注台（番茄钟），中间按方向与标签筛，下面计划列表。
+ * 计划行右侧「专注这条」把计划送进上面的台子并直接开始 —— 专注不再是独立页面，
+ * 而是对某条计划的执行动作。
+ */
 export default function PlansPage() {
   const location = useLocation();
   const navigate = useNavigate();
+
+  const [track, setTrack] = useState<PlanTrack | "all">("all");
   const [filter, setFilter] = useState<PlanFilter>("all");
   const [priority, setPriority] = useState<number | null>(null);
+  const [tagId, setTagId] = useState<number | null>(null);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+
   const [plans, setPlans] = useState<Plan[]>([]);
+  /** 各方向的条数：单独按「除方向外」的条件算，否则切到某个方向后其它数字会归零 */
+  const [trackCounts, setTrackCounts] = useState<Record<string, number>>({});
   const [stats, setStats] = useState<PlanStats | null>(null);
+  const [tags, setTags] = useState<PlanTag[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Plan | null>(null);
+  const [tagOpen, setTagOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
+  const [focusTarget, setFocusTarget] = useState<{ planId: number; nonce: number } | null>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+
+  const reloadTags = useCallback(async () => {
+    try {
+      setTags(await tagList());
+    } catch {
+      setTags([]);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [list, s] = await Promise.all([
+      const [list, s, forCount] = await Promise.all([
         planList({
           filter,
           priority,
           from: from || null,
           to: to || null,
+          track: track === "all" ? null : track,
+          tagId,
         }),
         planStats(),
+        planList({
+          filter,
+          priority,
+          from: from || null,
+          to: to || null,
+          track: null,
+          tagId,
+        }),
       ]);
       setPlans(list);
       setStats(s);
+      const counts: Record<string, number> = {};
+      for (const p of forCount) counts[p.track] = (counts[p.track] ?? 0) + 1;
+      counts.all = forCount.length;
+      setTrackCounts(counts);
     } catch (e) {
       setError(String(e));
     } finally {
       setLoading(false);
     }
-  }, [filter, priority, from, to]);
+  }, [filter, priority, from, to, track, tagId]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void reloadTags();
+  }, [reloadTags]);
 
   // 周分组：按周次升序，组内保持后端排序（未完成 → 优先级 → 截止日期）
   const groups = useMemo(() => {
@@ -93,7 +144,7 @@ export default function PlansPage() {
       else await planCreate(value);
       setFormOpen(false);
       setEditing(null);
-      await load();
+      await Promise.all([load(), reloadTags()]);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -132,17 +183,30 @@ export default function PlansPage() {
     setFormOpen(true);
   };
 
+  const sendToFocus = (plan: Plan) => {
+    setFocusTarget({ planId: plan.id, nonce: Date.now() });
+    dockRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   // 首页空态「新建计划」带 ?new=1 进来，直接开对话框
   useEffect(() => {
     if (new URLSearchParams(location.search).get("new") === "1") openCreate();
   }, [location.search]);
 
+  const hasExtraFilter = from !== "" || to !== "" || priority !== null || tagId !== null;
+
   return (
     <div className="page">
       <header className="page-header">
-        <h2 className="riso-title">计划</h2>
-        <span className="muted">按周分组，行内可改状态</span>
+        <h2 className="riso-title">计划与专注</h2>
+        <span className="muted">
+          计划行点「专注这条」就能直接开始一轮番茄；专注记录在台子下面
+        </span>
       </header>
+
+      <div ref={dockRef} id="focus-dock">
+        <FocusWorkbench focusTarget={focusTarget} />
+      </div>
 
       <div className="metric-grid">
         {[
@@ -163,18 +227,101 @@ export default function PlansPage() {
         ))}
       </div>
 
-      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-        {FILTERS.map((f) => (
-          <Button
-            key={f.key}
-            variant={filter === f.key ? "primary" : "default"}
-            onClick={() => setFilter(f.key)}
-            aria-pressed={filter === f.key}
+      {/* 方向：学习 / 工作 / 生活，颜色一眼区分 */}
+      <div className="plan-track-tabs" role="tablist" aria-label="按方向筛选">
+        {TRACKS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            data-track={t === "all" ? undefined : t}
+            aria-selected={track === t}
+            className={track === t ? "plan-track-tab is-active" : "plan-track-tab"}
+            onClick={() => setTrack(t)}
           >
-            {f.label}
-          </Button>
+            {t !== "all" && <span className="plan-track-dot" aria-hidden />}
+            {t === "all" ? "全部方向" : PLAN_TRACK_LABEL[t]}
+            <span className="num plan-track-count">
+              {t === "all" ? (trackCounts.all ?? 0) : (trackCounts[t] ?? 0)}
+            </span>
+          </button>
         ))}
-        <div style={{ marginLeft: "auto", display: "flex", gap: "var(--space-2)" }}>
+      </div>
+
+      <div className="plan-filter-bar">
+        <div className="plan-filter-group">
+          {FILTERS.map((f) => (
+            <Button
+              key={f.key}
+              variant={filter === f.key ? "primary" : "default"}
+              onClick={() => setFilter(f.key)}
+              aria-pressed={filter === f.key}
+            >
+              {f.label}
+            </Button>
+          ))}
+        </div>
+        <div className="plan-filter-group">
+          <select
+            className="select"
+            value={tagId ?? ""}
+            onChange={(e) => setTagId(e.target.value ? Number(e.target.value) : null)}
+            aria-label="按标签筛选"
+          >
+            <option value="">全部标签</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.parent_id ? `　${t.path}` : t.path}（{t.plan_count}）
+              </option>
+            ))}
+          </select>
+          <select
+            className="select"
+            value={priority ?? ""}
+            onChange={(e) => setPriority(e.target.value ? Number(e.target.value) : null)}
+            aria-label="按优先级筛选"
+          >
+            <option value="">全部优先级</option>
+            {[1, 2, 3].map((p) => (
+              <option key={p} value={p}>
+                {PLAN_PRIORITY_LABEL[p]}
+              </option>
+            ))}
+          </select>
+          <input
+            className="input plan-date-input"
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            aria-label="日期范围开始"
+          />
+          <span className="muted">到</span>
+          <input
+            className="input plan-date-input"
+            type="date"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            aria-label="日期范围结束"
+          />
+          {hasExtraFilter && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setFrom("");
+                setTo("");
+                setPriority(null);
+                setTagId(null);
+              }}
+            >
+              清空筛选
+            </Button>
+          )}
+        </div>
+        <div className="plan-filter-group plan-filter-actions">
+          <Button variant="ghost" onClick={() => setTagOpen(true)}>
+            <Tags size={15} aria-hidden />
+            标签管理
+          </Button>
           <Button variant="ghost" onClick={() => navigate("/plans/import")}>
             <FileUp size={16} aria-hidden />
             批量导入
@@ -186,72 +333,18 @@ export default function PlansPage() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>
-        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexShrink: 0 }}>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)", whiteSpace: "nowrap" }}>
-            优先级
-          </span>
-          <select
-            className="select"
-            value={priority ?? ""}
-            onChange={(e) => setPriority(e.target.value ? Number(e.target.value) : null)}
-          >
-            <option value="">全部</option>
-            {[1, 2, 3].map((p) => (
-              <option key={p} value={p}>
-                {PLAN_PRIORITY_LABEL[p]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexShrink: 0 }}>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)", whiteSpace: "nowrap" }}>
-            日期从
-          </span>
-          <input
-            className="input"
-            type="date"
-            style={{ width: "auto" }}
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            aria-label="日期范围开始"
-          />
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexShrink: 0 }}>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            到
-          </span>
-          <input
-            className="input"
-            type="date"
-            style={{ width: "auto" }}
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            aria-label="日期范围结束"
-          />
-        </label>
-        {(from || to || priority !== null) && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setFrom("");
-              setTo("");
-              setPriority(null);
-            }}
-          >
-            清空筛选
-          </Button>
-        )}
-      </div>
-
       {error && <ErrorState message={error} onRetry={() => void load()} />}
 
       {loading ? (
         <LoadingSkeleton rows={3} />
       ) : plans.length === 0 ? (
         <EmptyState
-          title={filter === "all" ? "还没有计划" : "这个筛选下没有计划"}
-          description="把要学的东西写进计划，首页的今日计划会跟着变"
+          title={
+            track !== "all" || tagId !== null || filter !== "all"
+              ? "这个筛选下没有计划"
+              : "还没有计划"
+          }
+          description="一条计划属于学习、工作或生活，可以挂层级标签；写好后能直接开始专注"
           action={
             <Button variant="primary" onClick={openCreate}>
               <Plus size={16} aria-hidden />
@@ -264,7 +357,7 @@ export default function PlansPage() {
           <section className="section-stack" key={weekStart} aria-label={weekGroupLabel(weekStart)}>
             <div className="page-header">
               <h3>{weekGroupLabel(weekStart)}</h3>
-              <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+              <span className="muted plan-group-count">
                 <span className="num">{items.length}</span> 条
               </span>
             </div>
@@ -283,6 +376,7 @@ export default function PlansPage() {
                   setFormOpen(true);
                 }}
                 onDelete={setPendingDelete}
+                onFocus={sendToFocus}
               />
             ))}
           </section>
@@ -293,6 +387,8 @@ export default function PlansPage() {
         open={formOpen}
         initial={editing}
         busy={busy}
+        tags={tags}
+        onTagsReload={reloadTags}
         onClose={() => {
           setFormOpen(false);
           setEditing(null);
@@ -300,24 +396,33 @@ export default function PlansPage() {
         onSubmit={(value) => void submit(value)}
       />
 
+      <TagManagerDialog
+        open={tagOpen}
+        tags={tags}
+        onClose={() => setTagOpen(false)}
+        onReload={async () => {
+          await reloadTags();
+          await load();
+        }}
+      />
+
       <Dialog
-        open={!!pendingDelete}
-        title="删除计划"
+        open={pendingDelete !== null}
+        title="删除这条计划"
         onClose={() => setPendingDelete(null)}
         footer={
           <>
             <Button variant="ghost" onClick={() => setPendingDelete(null)}>
-              保留计划
+              留着
             </Button>
-            <Button variant="danger" onClick={() => void confirmDelete()} disabled={busy}>
-              删除进回收站
+            <Button variant="danger" onClick={() => void confirmDelete()}>
+              删除计划
             </Button>
           </>
         }
       >
-        <p className="muted">
-          删除后这条计划不再出现在列表与今日计划里，可在设置页「回收站」30
-          天内恢复。
+        <p>
+          {pendingDelete ? `「${pendingDelete.title}」会被移入回收站，30 天内可恢复。` : ""}
         </p>
       </Dialog>
     </div>

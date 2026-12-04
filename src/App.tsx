@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { HashRouter, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { HashRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import {
   CalendarCheck,
   CalendarRange,
@@ -8,14 +8,12 @@ import {
   ListTodo,
   BookOpen,
   NotebookPen,
-  Timer as TimerIcon,
   Map,
   Sprout,
   Settings,
 } from "lucide-react";
 import TodayPage from "./pages/TodayPage";
 import PlansPage from "./pages/PlansPage";
-import TimerPage from "./pages/TimerPage";
 import PlanImportPage from "./pages/PlanImportPage";
 import ReviewPage from "./pages/ReviewPage";
 import DiaryPage from "./pages/DiaryPage";
@@ -31,7 +29,6 @@ import { useThemeStore } from "./theme/useTheme";
 const NAV = [
   { to: "/", label: "今日", icon: CalendarCheck, chapter: "today" },
   { to: "/plans", label: "计划", icon: ListTodo, chapter: "plan" },
-  { to: "/timer", label: "专注", icon: TimerIcon, chapter: "focus" },
   { to: "/review", label: "复习", icon: Layers, chapter: "review" },
   { to: "/diary", label: "日记", icon: NotebookPen, chapter: "diary" },
   { to: "/notes", label: "笔记", icon: BookOpen, chapter: "note" },
@@ -80,7 +77,7 @@ function Shell() {
         <Routes>
           <Route path="/" element={<TodayPage />} />
           <Route path="/plans" element={<PlansPage />} />
-          <Route path="/timer" element={<TimerPage />} />
+          <Route path="/timer" element={<Navigate to="/plans" replace />} />
           <Route path="/plans/import" element={<PlanImportPage />} />
           <Route path="/review" element={<ReviewPage />} />
           <Route path="/diary" element={<DiaryPage />} />

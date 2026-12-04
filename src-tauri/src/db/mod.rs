@@ -69,6 +69,8 @@ pub const TABLES: &[&str] = &[
     "BusinessLine",
     "ReportProfile",
     "Plan",
+    "Tag",
+    "PlanTag",
     "TimerRecord",
     "Setting",
 ];
@@ -116,6 +118,7 @@ impl Db {
             include_str!("../../migrations/0007_timer.sql"),
             include_str!("../../migrations/0008_note.sql"),
             include_str!("../../migrations/0009_weekly_form.sql"),
+            include_str!("../../migrations/0010_plan_track_tags.sql"),
         ];
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = (i + 1) as i64;

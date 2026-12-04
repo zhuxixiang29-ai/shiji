@@ -246,7 +246,31 @@ export interface Plan {
   ord: number;
   created_at: string;
   updated_at: string | null;
+  /** 学习 / 工作 / 生活 */
+  track: PlanTrack;
+  /** 挂着的标签，父在前子紧随 */
+  tags: PlanTag[];
 }
+
+/** 三个方向：配色在令牌里，这里只定义取值 */
+export type PlanTrack = "study" | "work" | "life";
+
+/** 标签：两级，独立于方向，可跨方向复用 */
+export interface PlanTag {
+  id: number;
+  name: string;
+  parent_id: number | null;
+  /** 展示路径，如「保险 / 校责险」 */
+  path: string;
+  ord: number;
+  plan_count: number;
+}
+
+export const PLAN_TRACK_LABEL: Record<PlanTrack, string> = {
+  study: "学习",
+  work: "工作",
+  life: "生活",
+};
 
 export interface PlanStats {
   total: number;
@@ -268,6 +292,9 @@ export interface PlanInput {
   end_date?: string | null;
   priority?: number | null;
   note?: string | null;
+  track?: PlanTrack | null;
+  /** 标签 id；传了就是覆盖式写入 */
+  tags?: number[] | null;
 }
 
 export const PLAN_PRIORITY_LABEL: Record<number, string> = {
@@ -660,6 +687,8 @@ export const planList = (query: {
   from?: string | null;
   to?: string | null;
   limit?: number | null;
+  track?: PlanTrack | null;
+  tagId?: number | null;
 } = {}) =>
   invoke<Plan[]>("plan_list", {
     filter: query.filter ?? null,
@@ -667,6 +696,8 @@ export const planList = (query: {
     from: query.from ?? null,
     to: query.to ?? null,
     limit: query.limit ?? null,
+    track: query.track ?? null,
+    tagId: query.tagId ?? null,
   });
 
 export const planCreate = (input: PlanInput) =>
@@ -677,6 +708,20 @@ export const planSetStatus = (id: number, status: PlanStatus) =>
   invoke<Plan>("plan_set_status", { id, status });
 export const planDelete = (id: number) => invoke<void>("plan_delete", { id });
 export const planStats = () => invoke<PlanStats>("plan_stats");
+
+// ============ 计划标签（0.9.0） ============
+
+export const tagList = () => invoke<PlanTag[]>("tag_list");
+/** 同层同名不会重复建，直接返回已有那条，所以可以放心在输入时调用 */
+export const tagCreate = (name: string, parentId: number | null = null) =>
+  invoke<PlanTag>("tag_create", { name, parentId });
+export const tagRename = (id: number, name: string) =>
+  invoke<PlanTag>("tag_rename", { id, name });
+export const tagDelete = (id: number) => invoke<void>("tag_delete", { id });
+export const tagMerge = (from: number, into: number) =>
+  invoke<PlanTag>("tag_merge", { from, into });
+export const planSetTags = (planId: number, tagIds: number[]) =>
+  invoke<void>("plan_set_tags", { planId, tagIds });
 
 // ============ 番茄钟（0.4.0） ============
 

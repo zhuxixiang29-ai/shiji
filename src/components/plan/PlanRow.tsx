@@ -1,8 +1,9 @@
-import { CheckCircle2, Circle, CircleDot, Square, Trash2 } from "lucide-react";
+import { CheckCircle2, Circle, CircleDot, Play, Square, Trash2 } from "lucide-react";
 import { Button } from "../ui/Button";
 import {
   PLAN_PRIORITY_LABEL,
   PLAN_STATUS_LABEL,
+  PLAN_TRACK_LABEL,
   Plan,
   PlanStatus,
 } from "../../lib/ipc";
@@ -47,6 +48,8 @@ interface Props {
   onCycleStatus: (plan: Plan) => void;
   onEdit: (plan: Plan) => void;
   onDelete: (plan: Plan) => void;
+  /** 把这条计划送进专注台并开始 */
+  onFocus: (plan: Plan) => void;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -56,7 +59,7 @@ const SOURCE_LABEL: Record<string, string> = {
   text: "文本导入",
 };
 
-/** 计划列表的一行：勾选完成、循环状态、编辑、删除。 */
+/** 计划列表的一行：方向色条、标签、勾选完成、专注、编辑、删除。 */
 export function PlanRow({
   plan,
   busy,
@@ -65,6 +68,7 @@ export function PlanRow({
   onCycleStatus,
   onEdit,
   onDelete,
+  onFocus,
 }: Props) {
   const done = plan.status === "done";
   const StatusIcon = done ? CheckCircle2 : plan.status === "doing" ? CircleDot : Circle;
@@ -72,11 +76,14 @@ export function PlanRow({
 
   return (
     <div
-      className="card stagger-item"
+      className="card stagger-item plan-row"
+      data-track={plan.track}
       style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
     >
-      <div className="page-header" style={{ alignItems: "flex-start" }}>
-        <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "flex-start" }}>
+      <span className="plan-track-bar" aria-hidden />
+
+      <div className="page-header plan-row-head">
+        <div className="plan-row-main">
           <button
             type="button"
             className={`btn btn-ghost plan-check${done ? " is-done" : ""}`}
@@ -84,23 +91,22 @@ export function PlanRow({
             disabled={busy}
             aria-label={done ? "标记未完成" : "标记已完成"}
             aria-pressed={done}
-            style={{ padding: "var(--space-1)" }}
           >
             {done ? <CheckCircle2 size={20} aria-hidden /> : <Square size={20} aria-hidden />}
           </button>
-          <div>
+
+          <div className="plan-row-body">
             <h3
               style={{
                 textDecoration: done ? "line-through" : "none",
                 opacity: done ? 0.65 : 1,
               }}
             >
+              <span className="plan-track-badge">{PLAN_TRACK_LABEL[plan.track]}</span>
               {plan.title}
             </h3>
-            <span
-              className="muted"
-              style={{ fontSize: "var(--font-size-sm)", display: "inline-flex", gap: "var(--space-2)" }}
-            >
+
+            <span className="muted plan-row-meta">
               <PriorityDot priority={plan.priority} />
               {planRange(plan.start_date, plan.end_date)}
               {overdue && <span className="text-danger">逾期</span>}
@@ -109,34 +115,43 @@ export function PlanRow({
                 <span>· {SOURCE_LABEL[plan.source] ?? plan.source}</span>
               )}
             </span>
+
+            {plan.tags.length > 0 && (
+              <div className="plan-row-tags">
+                {plan.tags.map((t) => (
+                  <span key={t.id} className="tag-chip is-static" title={t.path}>
+                    {t.path}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+        <div className="plan-row-actions">
+          {!done && (
+            <Button variant="primary" onClick={() => onFocus(plan)} disabled={busy}>
+              <Play size={15} aria-hidden />
+              专注这条
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => onCycleStatus(plan)} disabled={busy}>
             <StatusIcon size={16} aria-hidden />
             改为{PLAN_STATUS_LABEL[nextStatus(plan.status)]}
           </Button>
           <Button variant="ghost" onClick={() => onEdit(plan)}>
-            编辑计划
+            编辑
           </Button>
           <Button variant="danger" onClick={() => onDelete(plan)}>
             <Trash2 size={16} aria-hidden />
-            删除计划
+            删除
           </Button>
         </div>
       </div>
 
-      {plan.content && (
-        <p
-          className="muted"
-          style={{ marginTop: "var(--space-2)", whiteSpace: "pre-wrap" }}
-        >
-          {plan.content}
-        </p>
-      )}
+      {plan.content && <p className="muted plan-row-content">{plan.content}</p>}
       {plan.note && (
-        <p className="muted" style={{ marginTop: "var(--space-1)", fontSize: "var(--font-size-sm)" }}>
+        <p className="muted plan-row-content" style={{ fontSize: "var(--font-size-sm)" }}>
           备注：{plan.note}
         </p>
       )}

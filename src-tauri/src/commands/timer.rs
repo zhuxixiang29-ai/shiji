@@ -447,6 +447,8 @@ mod tests {
                 end_date: None,
                 priority: None,
                 note: None,
+                track: None,
+                tags: None,
             },
         )
         .unwrap();

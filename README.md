@@ -1,6 +1,6 @@
 # 拾级
 
-单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的学习计划（支持 CSV / Excel 与粘贴清单批量导入）；另含按日期归档的日记，以及按「业务线 × 维度」矩阵填报、可导出同版式 Excel 的工作周报，还有单轮番茄钟（可绑定计划、记录专注时长）。本地存储，不接大模型。
+单用户、本地优先的个人成长桌面工具。聚焦「知识 + 技能」成长：学习路径与进度、间隔复习、技能树与雷达图、按周分组的计划（学习 / 工作 / 生活三方向、两级标签，支持 CSV / Excel 与粘贴清单批量导入，行内可直接开始番茄钟）；另含按日期归档的日记，以及按「业务线 × 维度」矩阵填报、可导出同版式 Excel 的工作周报，还有单轮番茄钟（可绑定计划、记录专注时长）。本地存储，不接大模型。
 
 技术栈：Tauri 2 + React 19 + TypeScript + SQLite（rusqlite）。笔记正文不进平台，外接 Obsidian vault 双向读写。
 
@@ -75,11 +75,11 @@ src/lib/ipc.ts          前后端唯一调用入口（类型安全封装）
 src/lib/ai.ts           AI 增强层，默认关闭；请求走 Rust，key 在钥匙串
 src/lib/date.ts         本地日期与「周一至周日」周计算
 src/pages/TodayPage.tsx 首页：今日计划、今日复习、路径下一步、今日摘要
-src/pages/PlansPage.tsx 计划中心：筛选、按周分组、行内改状态
+src/pages/PlansPage.tsx 计划与专注：方向/标签筛选、按周分组、行内改状态与一键开始专注
 src/pages/PlanImportPage.tsx 批量导入：选文件或粘贴清单 → 预览修正 → 提交，10 秒内可整批撤销
-src/pages/TimerPage.tsx 专注：单轮番茄计时、绑定计划、当日记录与备注
+src/components/focus/FocusWorkbench.tsx 专注台：单轮番茄计时、绑定计划、当日记录与备注（已并入计划页）
 src/components/timer/   计时单例（跨页面继续跑）、提声音、倒计时逻辑
-src/components/plan/    计划行与新建/编辑对话框
+src/components/plan/    计划行、新建/编辑对话框、层级标签输入与标签管理
 src/pages/ReviewPage.tsx 复习中心：队列、建卡、暂停、撤销
 src/pages/DiaryPage.tsx 日记编辑（一天多条、学习/工作/生活分区、自动保存）
 src/pages/WeeklyPage.tsx 周数据罗列、四段式初稿、本周计划与本周专注、上一周对比、AI 辅助
@@ -93,7 +93,8 @@ src-tauri/src/commands/diary.rs  日记读写与列表
 src-tauri/src/commands/weekly.rs 周数据汇总、计划完成率统计（`week_plan_stats`）与旧版四段周报的生成/保存/列表
 src-tauri/src/commands/weekly_form.rs 周报六段结构化读写：业务线矩阵、量化统计、画像、业务线增删、提交锁定
 src-tauri/src/commands/weekly_export.rs 按模板版式导出 xlsx（合并单元格、浅蓝/浅黄底、细边框）
-src-tauri/src/commands/plan.rs  计划 CRUD、状态流转、周次推导、统计
+src-tauri/src/commands/plan.rs  计划 CRUD、状态流转、周次推导、统计、按方向与标签筛选
+src-tauri/src/commands/tag.rs   两级标签：建/改名/删除/合并、计划绑定
 src-tauri/src/commands/plan_import.rs  CSV/Excel 与粘贴文本解析（编码、表头别名、行内日期、优先级归一）、批量提交与撤销
 src-tauri/src/commands/timer.rs  番茄记录的写入/列表/备注/软删除与区间统计（`timer_stats`）
 src-tauri/src/dates.rs  本地日历日与周一/周日计算（计划与周报共用）
@@ -113,6 +114,10 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 - 周报正文存 `WeeklyReport.payload` 一列 JSON，四段旧列继续写镜像值：历史关键词检索、旧周报只读回显、上一周对比都还依赖它们
 - 业务线只归档不删除：归档后不再进新周报，历史那周的名称与内容原样保留
 - 计划：`Plan` 表，`week_start` 在写入时按开始日期推导并落库，查询不再临时算
+- 计划方向：`Plan.track` 取 `study / work / life`，0.9.0 之前的老计划一律落 `study`，语义不变
+- 标签：`Tag` 两级（`parent_id` 自引用，同层同名唯一）＋ `PlanTag` 多对多。标签独立于方向，同一个标签可跨方向复用；「记忆」就是这张表本身——输过的词留在库里，下次输入直接补全
+- 标签筛选含子级：选「保险」时，挂在「保险 / 校责险」下的计划也算命中
+- 专注并入计划页：`/timer` 重定向到 `/plans`，番茄钟仍写 `TimerRecord`，只是入口从导航改为计划行上的「专注这条」
 - 导入批次：`ImportRecord` 记文件名、行数、跳过数、批次号与撤销时间；同一 `source_batch` 的计划一次撤销全部软删除
 - 番茄记录：`TimerRecord` 表，时间存本地 RFC3339、时长按分钟；绑定计划时把标题快照进 `plan_title`，计划删了记录仍可读；与「学习打卡」(`StudySession`) 分开统计，避免同一段时间算两遍
 

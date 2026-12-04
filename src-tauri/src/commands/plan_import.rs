@@ -1475,7 +1475,9 @@ mod tests {
                 end_date: None,
                 priority: None,
                 note: None,
-            },
+            
+                track: None,
+                tags: None,},
         )
         .unwrap();
         let text = "计划名称,开始日期\n读《资本论》,2026-12-01\n另一个,2026-12-01\n另一个,2026-12-01\n";

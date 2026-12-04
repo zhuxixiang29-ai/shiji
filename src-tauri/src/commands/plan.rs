@@ -1,6 +1,7 @@
 //! 学习计划中心（0.3.0 P1）：单一 Plan 表，手动增删改查 + 今日计划。
 //! 周次在写入时由 start_date 推导并落库，查询不再临时计算。
 
+use super::tag::{self, Tag};
 use crate::dates::{monday_of, parse_day, week_end};
 use crate::db::{now_iso, today, AppError, CmdResult, Db};
 use rusqlite::{params, params_from_iter, types::Value, Connection};
@@ -8,7 +9,18 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 pub const PLAN_COLS: &str = "id, title, content, start_date, end_date, status, priority, note, \
-                             week_start, source, source_batch, done_at, ord, created_at, updated_at";
+                             week_start, source, source_batch, done_at, ord, created_at, updated_at, track";
+
+/// 三方向：学习 / 工作 / 生活。配色在前端令牌里，这里只管合法值。
+pub const TRACKS: &[&str] = &["study", "work", "life"];
+
+pub fn check_track(track: &str) -> CmdResult<String> {
+    if TRACKS.contains(&track) {
+        Ok(track.to_string())
+    } else {
+        Err(AppError("方向只能是 study（学习）、work（工作）、life（生活）".into()))
+    }
+}
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
 pub struct Plan {
@@ -27,6 +39,10 @@ pub struct Plan {
     pub ord: i64,
     pub created_at: String,
     pub updated_at: Option<String>,
+    /// study / work / life
+    pub track: String,
+    /// 挂着的标签，按「父在前、子紧随」排好
+    pub tags: Vec<Tag>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,6 +53,9 @@ pub struct PlanCreate {
     pub end_date: Option<String>,
     pub priority: Option<i64>,
     pub note: Option<String>,
+    pub track: Option<String>,
+    /// 标签 id；不传等于不挂标签
+    pub tags: Option<Vec<i64>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -48,6 +67,8 @@ pub struct PlanUpdate {
     pub end_date: Option<String>,
     pub priority: Option<i64>,
     pub note: Option<String>,
+    pub track: Option<String>,
+    pub tags: Option<Vec<i64>>,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq, Default)]
@@ -78,7 +99,16 @@ fn row_to_plan(r: &rusqlite::Row) -> rusqlite::Result<Plan> {
         ord: r.get(12)?,
         created_at: r.get(13)?,
         updated_at: r.get(14)?,
+        track: r.get(15)?,
+        tags: Vec::new(),
     })
+}
+
+/// 取一条计划并把标签带上（列表与新建/编辑后的返回都要完整对象）。
+fn get_plan_with_tags(conn: &Connection, id: i64) -> CmdResult<Plan> {
+    let mut plan = get_plan(conn, id)?;
+    plan.tags = tag::tags_of_plans(conn, &[id])?.remove(&id).unwrap_or_default();
+    Ok(plan)
 }
 
 fn get_plan(conn: &Connection, id: i64) -> CmdResult<Plan> {
@@ -132,6 +162,23 @@ pub fn list_plans(
     to: Option<&str>,
     limit: Option<i64>,
 ) -> CmdResult<Vec<Plan>> {
+    list_plans_with(db, filter, priority, from, to, limit, None, None)
+}
+
+/// 带方向与标签筛选的版本。
+///
+/// 标签筛选按「父级含子级」算：选中「保险」时，挂在「保险 / 校责险」下的计划也算命中，
+/// 否则父级标签永远筛不出东西，层级就没有意义了。
+pub fn list_plans_with(
+    db: &Db,
+    filter: Option<&str>,
+    priority: Option<i64>,
+    from: Option<&str>,
+    to: Option<&str>,
+    limit: Option<i64>,
+    track: Option<&str>,
+    tag_id: Option<i64>,
+) -> CmdResult<Vec<Plan>> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let mut sql = format!("SELECT {PLAN_COLS} FROM Plan WHERE deleted_at IS NULL");
     let mut args: Vec<Value> = Vec::new();
@@ -159,6 +206,21 @@ pub fn list_plans(
         "doing" => sql.push_str(" AND status = 'doing'"),
         _ => {}
     }
+    if let Some(t) = track {
+        sql.push_str(" AND track = ?");
+        args.push(Value::Text(check_track(t)?));
+    }
+    if let Some(tid) = tag_id {
+        sql.push_str(
+            " AND EXISTS (
+                 SELECT 1 FROM PlanTag pt2 JOIN Tag t2 ON t2.id = pt2.tag_id
+                 WHERE pt2.plan_id = Plan.id AND t2.deleted_at IS NULL
+                   AND (t2.id = ? OR t2.parent_id = ?)
+              )",
+        );
+        args.push(Value::Integer(tid));
+        args.push(Value::Integer(tid));
+    }
     if let Some(p) = priority {
         sql.push_str(" AND priority = ?");
         args.push(Value::Integer(check_priority(p)?));
@@ -182,7 +244,15 @@ pub fn list_plans(
 
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(params_from_iter(args.iter()), row_to_plan)?;
-    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    let mut plans = rows.collect::<Result<Vec<_>, _>>()?;
+    drop(stmt);
+
+    let ids: Vec<i64> = plans.iter().map(|p| p.id).collect();
+    let mut map = tag::tags_of_plans(&conn, &ids)?;
+    for p in plans.iter_mut() {
+        p.tags = map.remove(&p.id).unwrap_or_default();
+    }
+    Ok(plans)
 }
 
 #[tauri::command]
@@ -193,14 +263,18 @@ pub fn plan_list(
     from: Option<String>,
     to: Option<String>,
     limit: Option<i64>,
+    track: Option<String>,
+    tag_id: Option<i64>,
 ) -> CmdResult<Vec<Plan>> {
-    list_plans(
+    list_plans_with(
         db.inner(),
         filter.as_deref(),
         priority,
         from.as_deref(),
         to.as_deref(),
         limit,
+        track.as_deref(),
+        tag_id,
     )
 }
 
@@ -210,26 +284,36 @@ pub fn create_plan(db: &Db, input: PlanCreate) -> CmdResult<Plan> {
     let end = input.end_date.unwrap_or_else(|| start.clone());
     check_range(&start, &end)?;
     let priority = check_priority(input.priority.unwrap_or(2))?;
+    let track = check_track(input.track.as_deref().unwrap_or("study"))?;
     let week_start = week_start_of(&start)?;
     let now = now_iso();
 
+    // 先落计划再挂标签：set_plan_tags 内部会自己拿锁，不能和这段共用
+    let id = {
+        let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+        conn.execute(
+            "INSERT INTO Plan(title, content, start_date, end_date, status, priority, note,
+                              week_start, source, ord, created_at, track)
+             VALUES(?1, ?2, ?3, ?4, 'todo', ?5, ?6, ?7, 'manual', 0, ?8, ?9)",
+            params![
+                title,
+                clean_opt(input.content),
+                start,
+                end,
+                priority,
+                clean_opt(input.note),
+                week_start,
+                now,
+                track
+            ],
+        )?;
+        conn.last_insert_rowid()
+    };
+    if let Some(tags) = input.tags {
+        tag::set_plan_tags(db, id, &tags)?;
+    }
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    conn.execute(
-        "INSERT INTO Plan(title, content, start_date, end_date, status, priority, note,
-                          week_start, source, ord, created_at)
-         VALUES(?1, ?2, ?3, ?4, 'todo', ?5, ?6, ?7, 'manual', 0, ?8)",
-        params![
-            title,
-            clean_opt(input.content),
-            start,
-            end,
-            priority,
-            clean_opt(input.note),
-            week_start,
-            now
-        ],
-    )?;
-    get_plan(&conn, conn.last_insert_rowid())
+    get_plan_with_tags(&conn, id)
 }
 
 fn clean_opt(value: Option<String>) -> Option<String> {
@@ -249,42 +333,54 @@ pub fn plan_create(db: State<Db>, input: PlanCreate) -> CmdResult<Plan> {
 }
 
 pub fn update_plan(db: &Db, input: PlanUpdate) -> CmdResult<Plan> {
+    {
+        let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+        let current = get_plan(&conn, input.id)?;
+
+        let title = match input.title {
+            Some(t) => non_empty(&t, "计划名称")?,
+            None => current.title.clone(),
+        };
+        let start = input.start_date.unwrap_or_else(|| current.start_date.clone());
+        let end = input.end_date.unwrap_or_else(|| current.end_date.clone());
+        check_range(&start, &end)?;
+        let priority = match input.priority {
+            Some(p) => check_priority(p)?,
+            None => current.priority,
+        };
+        let track = match input.track {
+            Some(t) => check_track(&t)?,
+            None => current.track.clone(),
+        };
+        let content = match input.content {
+            Some(c) => clean_opt(Some(c)),
+            None => current.content.clone(),
+        };
+        let note = match input.note {
+            Some(n) => clean_opt(Some(n)),
+            None => current.note.clone(),
+        };
+        // 开始日期变了才重算周次，避免无意义写库
+        let week_start = if start == current.start_date {
+            current.week_start.clone()
+        } else {
+            week_start_of(&start)?
+        };
+
+        conn.execute(
+            "UPDATE Plan SET title = ?1, content = ?2, start_date = ?3, end_date = ?4, priority = ?5,
+                             note = ?6, week_start = ?7, updated_at = ?8, track = ?9
+             WHERE id = ?10",
+            params![
+                title, content, start, end, priority, note, week_start, now_iso(), track, input.id
+            ],
+        )?;
+    }
+    if let Some(tags) = input.tags {
+        tag::set_plan_tags(db, input.id, &tags)?;
+    }
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    let current = get_plan(&conn, input.id)?;
-
-    let title = match input.title {
-        Some(t) => non_empty(&t, "计划名称")?,
-        None => current.title.clone(),
-    };
-    let start = input.start_date.unwrap_or_else(|| current.start_date.clone());
-    let end = input.end_date.unwrap_or_else(|| current.end_date.clone());
-    check_range(&start, &end)?;
-    let priority = match input.priority {
-        Some(p) => check_priority(p)?,
-        None => current.priority,
-    };
-    let content = match input.content {
-        Some(c) => clean_opt(Some(c)),
-        None => current.content.clone(),
-    };
-    let note = match input.note {
-        Some(n) => clean_opt(Some(n)),
-        None => current.note.clone(),
-    };
-    // 开始日期变了才重算周次，避免无意义写库
-    let week_start = if start == current.start_date {
-        current.week_start.clone()
-    } else {
-        week_start_of(&start)?
-    };
-
-    conn.execute(
-        "UPDATE Plan SET title = ?1, content = ?2, start_date = ?3, end_date = ?4, priority = ?5,
-                         note = ?6, week_start = ?7, updated_at = ?8
-         WHERE id = ?9",
-        params![title, content, start, end, priority, note, week_start, now_iso(), input.id],
-    )?;
-    get_plan(&conn, input.id)
+    get_plan_with_tags(&conn, input.id)
 }
 
 #[tauri::command]
@@ -392,7 +488,9 @@ mod tests {
                 end_date: end.map(str::to_string),
                 priority,
                 note: None,
-            },
+            
+                track: None,
+                tags: None,},
         )
         .unwrap()
     }
@@ -423,7 +521,9 @@ mod tests {
                 end_date: None,
                 priority: None,
                 note: None,
-            },
+            
+                track: None,
+                tags: None,},
         );
         assert!(empty.unwrap_err().0.contains("计划名称"));
 
@@ -436,7 +536,9 @@ mod tests {
                 end_date: Some("2026-12-01".into()),
                 priority: None,
                 note: None,
-            },
+            
+                track: None,
+                tags: None,},
         );
         assert!(reversed.unwrap_err().0.contains("截止日期"));
 
@@ -449,7 +551,9 @@ mod tests {
                 end_date: None,
                 priority: Some(9),
                 note: None,
-            },
+            
+                track: None,
+                tags: None,},
         );
         assert!(bad_priority.unwrap_err().0.contains("优先级"));
         let _ = std::fs::remove_dir_all(dir);
@@ -564,7 +668,9 @@ mod tests {
                 end_date: Some("2026-12-09".into()),
                 priority: Some(1),
                 note: None,
-            },
+            
+                track: None,
+                tags: None,},
         )
         .unwrap();
         assert_eq!(same_week.week_start, "2026-11-30");
@@ -582,7 +688,9 @@ mod tests {
                 end_date: Some("2026-12-10".into()),
                 priority: None,
                 note: Some("".into()),
-            },
+            
+                track: None,
+                tags: None,},
         )
         .unwrap();
         assert_eq!(moved.week_start, "2026-12-07");
@@ -646,10 +754,19 @@ mod tests {
             .unwrap();
         // 后续迁移只增表，Plan 的结构由 v5 定下，这里只要求不低于 v5
         assert!(version >= 5);
+        // 后续迁移会继续加列，这里只要求 v5 的列都在，且 v10 的 track 已就位
         let cols: i64 = conn
             .query_row("SELECT COUNT(*) FROM pragma_table_info('Plan')", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(cols, 16);
+        assert!(cols >= 16, "Plan 列数不应少于 v5 的 16 列，实际 {cols}");
+        let has_track: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('Plan') WHERE name = 'track'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(has_track, 1, "v10 应给 Plan 加上 track");
         let indexes: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'Plan'",

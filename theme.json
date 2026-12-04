@@ -45,7 +45,10 @@
     "color-chapter-path": "#1F6F8B",
     "color-chapter-skill": "#6B4FC4",
     "color-chapter-note": "#8C6239",
-    "color-chapter-settings": "#5B6390"
+    "color-chapter-settings": "#5B6390",
+    "color-track-study": "#2D6CDF",
+    "color-track-work": "#C2610C",
+    "color-track-life": "#4F8A2B"
   },
   "dark": {
     "color-bg-base": "#191E2F",
@@ -86,7 +89,10 @@
     "color-chapter-path": "#6CC0DC",
     "color-chapter-skill": "#B79CF8",
     "color-chapter-note": "#D8A876",
-    "color-chapter-settings": "#9AA3C6"
+    "color-chapter-settings": "#9AA3C6",
+    "color-track-study": "#7FA6FF",
+    "color-track-work": "#FFB067",
+    "color-track-life": "#9BD46A"
   },
   "shared": {
     "font-title": "\"Sora\", \"PingFang SC\", \"Noto Sans SC\", \"Hiragino Sans GB\", sans-serif",

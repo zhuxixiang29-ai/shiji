@@ -110,7 +110,7 @@ export function WeeklyRawData({ data, planStats, focus, onTakePlanSuggestions, s
               番茄钟跑完的轮次，休息不计入专注
             </span>
           </div>
-          <Button variant="ghost" onClick={go("/timer")}>
+          <Button variant="ghost" onClick={go("/plans")}>
             去专注
           </Button>
         </div>

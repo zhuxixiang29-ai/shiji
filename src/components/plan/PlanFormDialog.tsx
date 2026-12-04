@@ -1,13 +1,24 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "../ui/Dialog";
 import { Button } from "../ui/Button";
-import { Plan, PlanInput, PlanPriority } from "../../lib/ipc";
+import { TagInput } from "./TagInput";
+import {
+  PLAN_TRACK_LABEL,
+  Plan,
+  PlanInput,
+  PlanPriority,
+  PlanTag,
+  PlanTrack,
+} from "../../lib/ipc";
 import { toDateString } from "../../lib/date";
 
 interface Props {
   open: boolean;
   initial?: Plan | null;
   busy?: boolean;
+  /** 全部标签，供输入时补全（记忆） */
+  tags: PlanTag[];
+  onTagsReload: () => Promise<void> | void;
   onClose: () => void;
   onSubmit: (value: PlanInput) => void;
 }
@@ -18,14 +29,26 @@ const PRIORITIES: { value: PlanPriority; label: string; hint: string }[] = [
   { value: 3, label: "低", hint: "有空再做" },
 ];
 
-/** 新建 / 编辑计划：只有标题必填，起止默认今天。 */
-export function PlanFormDialog({ open, initial, busy, onClose, onSubmit }: Props) {
+const TRACKS: PlanTrack[] = ["study", "work", "life"];
+
+/** 新建 / 编辑计划：标题必填，方向必选，标签可留空。 */
+export function PlanFormDialog({
+  open,
+  initial,
+  busy,
+  tags,
+  onTagsReload,
+  onClose,
+  onSubmit,
+}: Props) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [priority, setPriority] = useState<PlanPriority>(2);
   const [note, setNote] = useState("");
+  const [track, setTrack] = useState<PlanTrack>("study");
+  const [tagIds, setTagIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -37,6 +60,8 @@ export function PlanFormDialog({ open, initial, busy, onClose, onSubmit }: Props
     setEndDate(initial?.end_date ?? today);
     setPriority(((initial?.priority ?? 2) as PlanPriority) ?? 2);
     setNote(initial?.note ?? "");
+    setTrack(initial?.track ?? "study");
+    setTagIds(initial?.tags.map((t) => t.id) ?? []);
     setError(null);
   }, [open, initial]);
 
@@ -68,6 +93,8 @@ export function PlanFormDialog({ open, initial, busy, onClose, onSubmit }: Props
       end_date: endDate,
       priority,
       note: note.trim(),
+      track,
+      tags: tagIds,
     });
   };
 
@@ -89,65 +116,80 @@ export function PlanFormDialog({ open, initial, busy, onClose, onSubmit }: Props
     >
       <div className="section-stack">
         <label>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            计划名称
-          </span>
+          <span className="muted plan-field-label">计划名称</span>
           <input
             className="input"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="例：读完《汇率的本质》第三章"
-            style={{ marginTop: "var(--space-1)" }}
-            autoFocus
           />
         </label>
 
+        <div>
+          <span className="muted plan-field-label">方向</span>
+          <div className="plan-track-pick" role="group" aria-label="计划方向">
+            {TRACKS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                data-track={t}
+                className={track === t ? "plan-track-option is-active" : "plan-track-option"}
+                onClick={() => setTrack(t)}
+                aria-pressed={track === t}
+              >
+                <span className="plan-track-dot" aria-hidden />
+                {PLAN_TRACK_LABEL[t]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <span className="muted plan-field-label">标签</span>
+          <TagInput
+            tags={tags}
+            value={tagIds}
+            onChange={setTagIds}
+            onCreated={onTagsReload}
+            placeholder="输入标签，回车添加；用 / 分层，如 保险/校责险"
+          />
+        </div>
+
         <label>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            学习内容（可留空）
-          </span>
+          <span className="muted plan-field-label">具体内容（可留空）</span>
           <textarea
             className="textarea"
             rows={3}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="例：第 3 章 + 课后题，整理一张汇率决定机制图"
-            style={{ marginTop: "var(--space-1)" }}
           />
         </label>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+        <div className="plan-date-row">
           <label>
-            <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-              开始日期
-            </span>
+            <span className="muted plan-field-label">开始日期</span>
             <input
               className="input"
               type="date"
               value={startDate}
               onChange={(e) => changeStart(e.target.value)}
-              style={{ marginTop: "var(--space-1)" }}
             />
           </label>
           <label>
-            <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-              截止日期
-            </span>
+            <span className="muted plan-field-label">截止日期</span>
             <input
               className="input"
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              style={{ marginTop: "var(--space-1)" }}
             />
           </label>
         </div>
 
         <div>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            优先级
-          </span>
-          <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-2)" }}>
+          <span className="muted plan-field-label">优先级</span>
+          <div className="plan-priority-pick">
             {PRIORITIES.map((p) => (
               <button
                 key={p.value}
@@ -164,15 +206,12 @@ export function PlanFormDialog({ open, initial, busy, onClose, onSubmit }: Props
         </div>
 
         <label>
-          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            备注（可留空）
-          </span>
+          <span className="muted plan-field-label">备注（可留空）</span>
           <input
             className="input"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="例：周三前必须交作业"
-            style={{ marginTop: "var(--space-1)" }}
           />
         </label>
 
