@@ -98,6 +98,36 @@ export interface TodaySummary {
   plan_today_pending: number;
 }
 
+/** 今日看板的一行；只含叶子任务（有子任务的父任务不重复出现） */
+export interface TodayItem {
+  id: number;
+  title: string;
+  status: PlanStatus;
+  priority: number;
+  start_date: string;
+  end_date: string;
+  estimate_minutes: number | null;
+  progress: number;
+  focus_minutes: number;
+  goal_id: number | null;
+  goal_title: string | null;
+  domain_key: string | null;
+  domain_name: string | null;
+  /** 逾期天数；0 = 今天到期或还没到期 */
+  overdue_days: number;
+}
+
+export interface TodayBoard {
+  overdue: TodayItem[];
+  due_today: TodayItem[];
+  doing: TodayItem[];
+  planned: TodayItem[];
+  total_minutes: number;
+  done_today: number;
+  focus_minutes: number;
+  overdue_count: number;
+}
+
 // ============ vault / 设置 ============
 
 export type VaultStatus =
@@ -740,6 +770,8 @@ export const sessionStats = (days: number) =>
 // ============ today 聚合 ============
 
 export const todaySummary = () => invoke<TodaySummary>("today_summary");
+/** 「今天该做什么」四组：逾期 / 今天到期 / 进行中 / 今天可做 */
+export const todayBoard = () => invoke<TodayBoard>("today_board");
 
 // ============ diary ============
 

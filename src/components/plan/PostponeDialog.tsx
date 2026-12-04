@@ -6,14 +6,15 @@ import { shiftDate, shortDate, toDateString } from "../../lib/date";
 
 interface Props {
   open: boolean;
-  plan: Plan | null;
+  /** 只用到这四样，今日看板可以传自己的行数据，不必拼一个完整 Plan */
+  plan: Pick<Plan, "id" | "title" | "start_date" | "end_date"> | null;
   busy?: boolean;
   onClose: () => void;
   onSubmit: (endDate: string, reason: string) => void;
 }
 
 /** 顺延的几个常用落点：明天、三天后、下周一、原截止日 +7 天 */
-function quickPicks(plan: Plan): { label: string; value: string }[] {
+function quickPicks(plan: Pick<Plan, "end_date">): { label: string; value: string }[] {
   const today = toDateString(new Date());
   return [
     { label: "明天", value: shiftDate(today, 1) },

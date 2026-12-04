@@ -265,6 +265,15 @@ export default function PlansPage() {
     if (new URLSearchParams(location.search).get("new") === "1") openCreate();
   }, [location.search]);
 
+  // 今日看板点「专注」带 ?focus=<id> 进来：直接把这条任务送进专注台
+  useEffect(() => {
+    const raw = new URLSearchParams(location.search).get("focus");
+    const id = Number(raw);
+    if (!raw || !Number.isFinite(id) || id <= 0) return;
+    setFocusTarget({ planId: id, nonce: Date.now() });
+    dockRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [location.search]);
+
   const hasExtraFilter = from !== "" || to !== "" || priority !== null || tagId !== null;
 
   return (

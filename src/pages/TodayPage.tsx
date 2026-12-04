@@ -1,25 +1,23 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useReviewStore } from "../store/review";
-import { usePathStore } from "../store/path";
 import { useSkillStore } from "../store/skill";
 import {
-  Plan,
   ReviewStatsDay,
   StudyStatsDay,
+  TodayBoard as Board,
   TodaySummary,
-  planList,
   reviewStats,
   sessionStats,
+  todayBoard,
   todaySummary,
 } from "../lib/ipc";
 import { TodayHeader } from "../components/today/TodayHeader";
 import { SummaryStrip } from "../components/today/SummaryStrip";
 import { ReviewQueueCard } from "../components/today/ReviewQueueCard";
-import { NextActionCard } from "../components/today/NextActionCard";
 import { SkillPracticeCard } from "../components/today/SkillPracticeCard";
 import { StudyLogCard } from "../components/today/StudyLogCard";
-import { TodayPlansCard } from "../components/today/TodayPlansCard";
+import { TodayBoard } from "../components/today/TodayBoard";
 import { AIAskCard } from "../components/ai/AIAskCard";
 import { ReviewStatsChart, StudyMinutesChart } from "../components/stats/StatsCharts";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -30,19 +28,18 @@ import { Card } from "../components/ui/Card";
 import { notify } from "../lib/notify";
 
 /**
- * 首页 · 今日计划、复习与待办：只做聚合，增删改在各自子页。
- * 层级：今日计划 > 到期复习 > 逾期里程碑 > 技能练习。
+ * 首页 · 今天该做什么：计划看板、复习、技能练习与近况。
+ * 层级：今日看板 > 学习打卡 > 到期复习 > 技能练习。
  */
 export default function TodayPage() {
   const navigate = useNavigate();
   const review = useReviewStore();
-  const path = usePathStore();
   const skill = useSkillStore();
   const [summary, setSummary] = useState<TodaySummary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [reviewDays, setReviewDays] = useState<ReviewStatsDay[]>([]);
   const [studyDays, setStudyDays] = useState<StudyStatsDay[]>([]);
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [board, setBoard] = useState<Board | null>(null);
   const [notified, setNotified] = useState(false);
 
   const loadSummary = () => {
@@ -62,10 +59,10 @@ export default function TodayPage() {
       .catch((e) => setSummaryError(String(e)));
   };
 
-  const loadPlans = () => {
-    planList({ filter: "today", limit: 5 })
-      .then(setPlans)
-      .catch(() => setPlans([]));
+  const loadBoard = () => {
+    todayBoard()
+      .then(setBoard)
+      .catch(() => setBoard(null));
   };
 
   const loadStats = () => {
@@ -75,10 +72,9 @@ export default function TodayPage() {
 
   useEffect(() => {
     review.load();
-    path.loadNextActions();
     skill.load();
     loadSummary();
-    loadPlans();
+    loadBoard();
     loadStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -106,10 +102,10 @@ export default function TodayPage() {
         <SummaryStrip summary={summary} />
       )}
 
-      <TodayPlansCard
-        plans={plans}
+      <TodayBoard
+        board={board}
         onChanged={() => {
-          loadPlans();
+          loadBoard();
           loadSummary();
         }}
       />
@@ -145,7 +141,7 @@ export default function TodayPage() {
         ) : review.due.length === 0 ? (
           <EmptyState
             title="没有到期复习"
-            description="从学习路径或笔记中建立复习卡后，到期的卡片会出现在这里"
+            description="从笔记或目标里建立复习卡后，到期的卡片会出现在这里"
           />
         ) : (
           review.due.map((c) => (
@@ -156,18 +152,6 @@ export default function TodayPage() {
               onGrade={(q) => grade(c.id, q)}
             />
           ))
-        )}
-      </section>
-
-      <section className="section-stack" aria-labelledby="sec-paths">
-        <h3 id="sec-paths">路径下一步</h3>
-        {path.nextActions.length === 0 ? (
-          <EmptyState
-            title="没有进行中的路径"
-            description="到「路径」页新建一条学习路径，这里的下一步才有内容"
-          />
-        ) : (
-          path.nextActions.map((na) => <NextActionCard key={na.path.id} item={na} />)
         )}
       </section>
 
@@ -189,8 +173,8 @@ export default function TodayPage() {
           <Button variant="ghost" onClick={() => navigate("/plans")}>
             查看计划
           </Button>
-          <Button variant="ghost" onClick={() => navigate("/paths")}>
-            查看路径
+          <Button variant="ghost" onClick={() => navigate("/goals")}>
+            查看目标
           </Button>
           <Button variant="ghost" onClick={() => navigate("/skills")}>
             查看技能

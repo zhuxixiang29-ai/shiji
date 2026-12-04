@@ -139,6 +139,7 @@ pub fn run() {
             commands::study::session_add,
             commands::study::session_stats,
             commands::today::today_summary,
+            commands::today::today_board,
             commands::diary::diary_create,
             commands::diary::diary_update,
             commands::diary::diary_delete,
