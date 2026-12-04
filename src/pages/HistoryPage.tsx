@@ -228,6 +228,7 @@ export default function HistoryPage() {
               <div className="page-header">
                 <h3>{prettyWeek(r.week_start)}</h3>
                 <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                  {r.status === "submitted" ? "已提交 · " : "草稿 · "}
                   更新于 {r.updated_at.slice(0, 16).replace("T", " ")}
                 </span>
               </div>

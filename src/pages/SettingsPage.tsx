@@ -14,7 +14,7 @@ import { AIToggle } from "../components/settings/AIToggle";
 import { NotificationPermissionButton } from "../components/settings/NotificationPermissionButton";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
-import { vaultRescan, vaultStatus, VaultStatus } from "../lib/ipc";
+import { vaultRescan, vaultStatus, VaultStatus, learningGuideImport } from "../lib/ipc";
 
 /**
  * 设置页：主题 → Obsidian 连接 → 文件导入 → AI 开关 → 通知权限。
@@ -25,6 +25,8 @@ export default function SettingsPage() {
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<string | null>(null);
   const [scanCount, setScanCount] = useState(0);
+  const [guideBusy, setGuideBusy] = useState(false);
+  const [guideResult, setGuideResult] = useState<string | null>(null);
 
   useEffect(() => {
     vaultStatus()
@@ -52,6 +54,19 @@ export default function SettingsPage() {
       setScanResult(null);
     } finally {
       setScanning(false);
+    }
+  };
+
+  const importGuide = async () => {
+    setGuideBusy(true);
+    setGuideResult(null);
+    try {
+      const rel = await learningGuideImport();
+      setGuideResult(`已写入 ${rel}`);
+    } catch (e) {
+      setGuideResult(String(e));
+    } finally {
+      setGuideBusy(false);
     }
   };
 
@@ -101,6 +116,27 @@ export default function SettingsPage() {
           {scanResult && (
             <span className="text-success" style={{ fontSize: "var(--font-size-sm)" }}>
               {scanResult}
+            </span>
+          )}
+        </div>
+        <div
+          style={{
+            marginTop: "var(--space-3)",
+            display: "flex",
+            alignItems: "center",
+            gap: "var(--space-3)",
+            flexWrap: "wrap",
+          }}
+        >
+          <Button onClick={() => void importGuide()} disabled={guideBusy || status.state === "disconnected"}>
+            导入外派学习指引
+          </Button>
+          <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+            周报模板第二张表的 7 条业务要点，写进「导入」目录；已存在则不覆盖
+          </span>
+          {guideResult && (
+            <span className="text-success" style={{ fontSize: "var(--font-size-sm)" }}>
+              {guideResult}
             </span>
           )}
         </div>

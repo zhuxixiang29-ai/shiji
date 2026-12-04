@@ -187,6 +187,8 @@ export interface WeeklyReport {
   source_snapshot: string;
   generated_at: string;
   updated_at: string;
+  /** draft / submitted：六段填报后的提交状态 */
+  status: string;
 }
 
 /** 与本周有交集但未完成的计划，用于「下周计划」建议 */
@@ -528,6 +530,127 @@ export const weekPlanStats = (weekStart: string) =>
 
 export const weeklyReportList = (keyword?: string) =>
   invoke<WeeklyReport[]>("weekly_report_list", { keyword: keyword ?? null });
+
+// ============ 周报（工作汇报单，0.8.0） ============
+
+/** 一条业务线本周的六个维度。字段名与 Rust 侧一致，走 payload JSON。 */
+export interface WeekLineEntry {
+  line_id: number;
+  name: string;
+  sub: string;
+  focus: string;
+  actions: string;
+  /** 客户（保险公司）沟通数 */
+  touches: number;
+  knowledge: string;
+  blockers: string;
+  next: string;
+}
+
+/** 二、本周量化统计；没有就存 0，不留空 */
+export interface WeekMetrics {
+  visits: number;
+  messages: number;
+  quotes: number;
+  following: number;
+  meetings: number;
+  materials: number;
+  other: string;
+}
+
+export interface WeekPayload {
+  lines: WeekLineEntry[];
+  metrics: WeekMetrics;
+  insight: string;
+  support: string;
+  next_plan: string;
+  mentor: string;
+}
+
+export interface ReportProfile {
+  name: string;
+  post: string;
+  unit: string;
+  mentor: string;
+  signature: string;
+  title: string;
+}
+
+export interface BusinessLine {
+  id: number;
+  name: string;
+  sub: string;
+  ord: number;
+}
+
+/** 缺项或软提示；soft 为 true 时只是建议，不拦提交 */
+export interface FieldHint {
+  line_id: number;
+  line_name: string;
+  field: "focus" | "actions" | "knowledge" | "next";
+  label: string;
+  soft: boolean;
+  message: string;
+}
+
+/** 0.7.0 之前的四段式周报，只读展示 */
+export interface LegacySections {
+  completed: string;
+  highlights: string;
+  issues: string;
+  next_plan: string;
+}
+
+export interface WeekForm {
+  week_start: string;
+  week_end: string;
+  week_no: number;
+  profile: ReportProfile;
+  payload: WeekPayload;
+  status: "draft" | "submitted";
+  submitted_at: string | null;
+  updated_at: string | null;
+  hints: FieldHint[];
+  legacy: LegacySections | null;
+}
+
+export const weekFormGet = (weekStart: string) =>
+  invoke<WeekForm>("week_form_get", { weekStart });
+
+export const weekFormSave = (weekStart: string, payload: WeekPayload) =>
+  invoke<WeekForm>("week_form_save", { weekStart, payload });
+
+export const weekFormSubmit = (weekStart: string, payload: WeekPayload) =>
+  invoke<WeekForm>("week_form_submit", { weekStart, payload });
+
+export const weekFormReopen = (weekStart: string) =>
+  invoke<WeekForm>("week_form_reopen", { weekStart });
+
+export const reportProfileGet = () => invoke<ReportProfile>("report_profile_get");
+
+export const reportProfileSave = (profile: ReportProfile) =>
+  invoke<ReportProfile>("report_profile_save", { profile });
+
+export const businessLineList = () => invoke<BusinessLine[]>("business_line_list");
+
+export const businessLineCreate = (name: string, sub: string) =>
+  invoke<BusinessLine[]>("business_line_create", { name, sub });
+
+export const businessLineUpdate = (id: number, name: string, sub: string) =>
+  invoke<BusinessLine[]>("business_line_update", { id, name, sub });
+
+export const businessLineArchive = (id: number) =>
+  invoke<BusinessLine[]>("business_line_archive", { id });
+
+export const businessLineReorder = (ids: number[]) =>
+  invoke<BusinessLine[]>("business_line_reorder", { ids });
+
+/** 按模板版式导出 xlsx；path 由调用方先用保存对话框取到，避免主线程等面板 */
+export const weekReportExport = (weekStart: string, path: string) =>
+  invoke<{ path: string; lines: number }>("week_report_export", { weekStart, path });
+
+/** 把模板第二张表「业务学习指引」写进笔记库（已存在则不覆盖），返回相对路径 */
+export const learningGuideImport = () => invoke<string>("learning_guide_import");
 
 // ============ plan ============
 

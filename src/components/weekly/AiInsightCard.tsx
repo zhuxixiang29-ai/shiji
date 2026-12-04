@@ -4,79 +4,73 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { AiOutput } from "../ai/AiOutput";
 import { useAiReady, useAiRun } from "../ai/useAiRun";
-import { parseWeeklyReview, weeklyContext } from "../../lib/ai";
-import { WeeklyData } from "../../lib/ipc";
+import { parseWeekForm, weekFormContext } from "../../lib/ai";
+import { WeekLineEntry, WeekPayload } from "../../lib/ipc";
 
-export interface ReportSections {
-  completed: string;
-  highlights: string;
-  issues: string;
-  next_plan: string;
-}
+/** 页面负责拼的部分（业务线名单由卡片自己补） */
+type WeekContextInput = Omit<Parameters<typeof weekFormContext>[0], "lines">;
 
 interface Props {
-  data: WeeklyData;
-  minutes: number;
-  sections: ReportSections;
-  onApply: (key: keyof ReportSections, text: string) => void;
+  payload: WeekPayload;
+  /** 由页面拼好的本周上下文（日记、打卡、完成项） */
+  contextInput: WeekContextInput;
+  onApplyLine: (
+    lineId: number,
+    fields: Partial<Pick<WeekLineEntry, "focus" | "actions" | "knowledge">>
+  ) => void;
+  onApplyInsight: (text: string) => void;
+  onApplyNextPlan: (text: string) => void;
 }
 
-const REVIEW_PARTS: { key: keyof ReportSections; label: string }[] = [
-  { key: "completed", label: "本周完成事项" },
-  { key: "highlights", label: "本周收获 / 亮点" },
-  { key: "issues", label: "本周问题与不足" },
-  { key: "next_plan", label: "下周计划" },
-];
-
 /**
- * AI 复盘：把本周数据交给模型，按四段输出，逐段采纳。
- * 已有内容不会被自动覆盖；每段都要手动点一次。关闭 AI 时不发请求。
+ * AI 辅助填写：一次请求拿到「按业务线的三个维度 + 心得体会三段 + 下周动作」，
+ * 分块展示、逐块采纳，已写过的内容不会被自动覆盖。
  */
-export function AiInsightCard({ data, minutes, sections, onApply }: Props) {
+export function AiInsightCard({
+  payload,
+  contextInput,
+  onApplyLine,
+  onApplyInsight,
+  onApplyNextPlan,
+}: Props) {
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
   const aiReady = useAiReady();
-  const review = useAiRun();
+  const fill = useAiRun();
   const ask = useAiRun();
 
   const context = useMemo(
-    () =>
-      weeklyContext({
-        weekStart: data.week_start,
-        weekEnd: data.week_end,
-        diaries: data.diaries.map((d) => ({ date: d.date, content: d.content, tags: d.tags })),
-        minutes,
-        reviewCount: data.review_logs.length,
-        milestones: data.completed_milestones.map((m) => ({
-          title: m.title,
-          path_title: m.path_title,
-        })),
-      }),
-    [data, minutes]
+    () => weekFormContext({ ...contextInput, lines: payload.lines.map((l) => l.name) }),
+    [contextInput, payload.lines]
   );
 
-  const parts = useMemo(() => parseWeeklyReview(review.text), [review.text]);
-  const emptyKeys = REVIEW_PARTS.filter((p) => !sections[p.key].trim()).map((p) => p.key);
+  const drafts = useMemo(() => parseWeekForm(fill.text), [fill.text]);
+  const hasDrafts = drafts.lines.length > 0 || !!drafts.insight || !!drafts.nextPlan;
 
-  const runReview = async () => {
-    await review.run("weekly-review", { text: context });
+  const matchLine = (name: string) =>
+    payload.lines.find(
+      (l) =>
+        name.includes(l.name) ||
+        l.name.includes(name) ||
+        (l.sub.trim() !== "" && name.includes(l.sub.trim()))
+    ) ?? null;
+
+  const runFill = async () => {
+    await fill.run("week-form", { text: context });
   };
 
   const submitQuestion = async () => {
     if (!question.trim()) return;
-    setAnswer("");
-    const text = await ask.run("ask", { question: question.trim(), context });
-    setAnswer(text);
+    await ask.run("ask", { question: question.trim(), context });
   };
 
   if (aiReady === false) {
     return (
       <Card>
         <h3>
-          <Sparkles size={16} aria-hidden /> AI 复盘
+          <Sparkles size={16} aria-hidden /> AI 辅助填写
         </h3>
-        <p className="muted" style={{ marginTop: "var(--space-2)", fontSize: "var(--font-size-sm)" }}>
-          AI 未开启或没有 Key。到设置页「AI 增强」打开并填入 Key 后，这里会按四段给出复盘建议；关闭状态下不会发起任何请求。
+        <p className="muted weekly-tip-line">
+          AI 未开启或没有 Key。到设置页「AI 增强」打开并填入 Key 后，可以按本周记录起草每条业务线的学习重点、具体动作与专业知识；关闭状态下不会发起任何请求。
         </p>
       </Card>
     );
@@ -86,72 +80,107 @@ export function AiInsightCard({ data, minutes, sections, onApply }: Props) {
     <Card>
       <div className="page-header">
         <h3>
-          <Sparkles size={16} aria-hidden /> AI 复盘
+          <Sparkles size={16} aria-hidden /> AI 辅助填写
         </h3>
         <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
           只发送本周文本，不发送 Key
         </span>
       </div>
 
-      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", marginTop: "var(--space-3)" }}>
-        <Button variant="primary" onClick={() => void runReview()} disabled={review.busy}>
-          生成复盘
+      <div className="weekly-inline-action">
+        <Button variant="primary" onClick={() => void runFill()} disabled={fill.busy}>
+          按记录起草
         </Button>
-        {emptyKeys.length > 0 && Object.values(parts).some((v) => v.trim()) && !review.busy && (
-          <Button
-            variant="ghost"
-            onClick={() => emptyKeys.forEach((k) => onApply(k, parts[k]))}
-            title="只填补还空着的段落"
-          >
-            填入空白段（{emptyKeys.length}）
-          </Button>
-        )}
+        <span className="muted">
+          按业务线给出三个维度，再补心得体会三段与下周动作；逐块确认后才写进表格
+        </span>
       </div>
 
       <AiOutput
-        busy={review.busy}
-        text={review.busy ? review.text : ""}
-        error={review.error}
-        truncated={review.truncated}
-        onCancel={review.cancel}
-        hint="会按「完成 / 收获 / 问题 / 下周」四段给建议，逐段确认后才会写进周报"
+        busy={fill.busy}
+        text={fill.busy ? fill.text : ""}
+        error={fill.error}
+        truncated={fill.truncated}
+        onCancel={fill.cancel}
+        hint="起草只用本周日记、学习打卡与完成的任务，没记录的业务线会写明「无进展及原因」"
       />
 
-      {Object.values(parts).some((v) => v.trim()) && (
-        <div style={{ marginTop: "var(--space-3)" }}>
-          {REVIEW_PARTS.map(({ key, label }) => {
-            const text = parts[key].trim();
-            if (!text) return null;
-            const occupied = !!sections[key].trim();
+      {hasDrafts && (
+        <div className="weekly-ai-drafts">
+          {drafts.lines.map((draft) => {
+            const target = matchLine(draft.name);
             return (
-              <div key={key} className="card" style={{ marginBottom: "var(--space-3)" }}>
+              <div key={draft.name} className="card weekly-ai-draft">
                 <div className="page-header">
-                  <h4>{label}</h4>
-                  <Button variant="ghost" onClick={() => onApply(key, text)}>
-                    {occupied ? "覆盖这段" : "填入这段"}
+                  <h4>{draft.name}</h4>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      target &&
+                      onApplyLine(target.line_id, {
+                        focus: draft.focus,
+                        actions: draft.actions,
+                        knowledge: draft.knowledge,
+                      })
+                    }
+                    disabled={!target}
+                  >
+                    {target ? "填入这条业务线" : "未匹配到业务线"}
                   </Button>
                 </div>
-                <p className="ai-text" style={{ whiteSpace: "pre-wrap" }}>
-                  {text}
-                </p>
-                {occupied && (
-                  <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-                    这段你已写过内容，点「覆盖这段」会用 AI 版本替换
-                  </p>
-                )}
+                <dl className="weekly-ai-draft-fields">
+                  {[
+                    ["学习重点", draft.focus],
+                    ["具体动作", draft.actions],
+                    ["专业知识", draft.knowledge],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="muted">{label}</dt>
+                      <dd>{value || "（AI 没给）"}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
             );
           })}
+
+          {drafts.insight && (
+            <div className="card weekly-ai-draft">
+              <div className="page-header">
+                <h4>心得体会</h4>
+                <Button variant="ghost" onClick={() => onApplyInsight(drafts.insight)}>
+                  填入「三」
+                </Button>
+              </div>
+              <p className="ai-text" style={{ whiteSpace: "pre-wrap" }}>
+                {drafts.insight}
+              </p>
+            </div>
+          )}
+
+          {drafts.nextPlan && (
+            <div className="card weekly-ai-draft">
+              <div className="page-header">
+                <h4>下周动作</h4>
+                <Button variant="ghost" onClick={() => onApplyNextPlan(drafts.nextPlan)}>
+                  填入「五」
+                </Button>
+              </div>
+              <p className="ai-text" style={{ whiteSpace: "pre-wrap" }}>
+                {drafts.nextPlan}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
       <div style={{ marginTop: "var(--space-4)" }}>
-        <label className="muted" htmlFor="ai-question">
+        <label className="muted" htmlFor="ai-week-question">
           问本周的一件事
         </label>
-        <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-2)", flexWrap: "wrap" }}>
+        <div className="weekly-inline-action">
           <input
-            id="ai-question"
+            id="ai-week-question"
             className="input"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
@@ -164,11 +193,10 @@ export function AiInsightCard({ data, minutes, sections, onApply }: Props) {
         </div>
         <AiOutput
           busy={ask.busy}
-          text={answer || ask.text}
+          text={ask.text}
           error={ask.error}
           truncated={ask.truncated}
           onCancel={ask.cancel}
-          hint={undefined}
         />
       </div>
     </Card>

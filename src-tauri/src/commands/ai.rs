@@ -380,6 +380,38 @@ pub async fn ai_weekly_review(
     Ok(AiText { text, truncated })
 }
 
+/// 周报填写助手：按业务线提炼三个维度，再给心得体会三段与下周动作。
+///
+/// 输出格式固定成「## 业务线 / 学习重点：/ 具体动作：/ 专业知识：」供前端逐段解析，
+/// 采纳与否由用户决定，不自动覆盖已写内容。
+#[tauri::command]
+pub async fn ai_week_form(
+    app: AppHandle,
+    db: State<'_, Db>,
+    request_id: u64,
+    text: String,
+) -> CmdResult<AiText> {
+    let (ctx, truncated) = clamp(&text);
+    let prompt = format!(
+        "你是销售周报助手。只依据下面的本周记录填写，不要编造没发生的事；\
+         某条业务线没有记录时，学习重点写「无进展及原因：本周记录中没有相关内容」。\n\
+         严格按下面结构输出，不要编号、不要加粗、不要额外说明：\n\
+         ## <业务线名称，照抄资料末尾给出的名称>\n\
+         学习重点：（一句，40 字内）\n\
+         具体动作：（一句，带对象或次数）\n\
+         专业知识：（一个具体知识点，落在险种条款／监管要求／服务动作／报告写法上，60 字内）\n\
+         （有几条业务线就写几段）\n\
+         ## 心得体会\n\
+         业务打法：（一句）\n\
+         专业知识：（一句）\n\
+         河南市场：（一句）\n\
+         ## 下周动作\n\
+         （2 到 3 行，每行一条，带数量或时间）\n\n{ctx}"
+    );
+    let text = run(&app, db.inner(), request_id, prompt).await?;
+    Ok(AiText { text, truncated })
+}
+
 /// 今日问答：把今日待办、最近日记与相关笔记拼进上下文后回答。
 #[tauri::command]
 pub async fn ai_daily_ask(

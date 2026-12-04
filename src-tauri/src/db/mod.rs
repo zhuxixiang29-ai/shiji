@@ -24,6 +24,12 @@ impl From<rusqlite::Error> for AppError {
     }
 }
 
+impl From<rust_xlsxwriter::XlsxError> for AppError {
+    fn from(e: rust_xlsxwriter::XlsxError) -> Self {
+        AppError(format!("表格写入失败: {e}"))
+    }
+}
+
 impl From<std::io::Error> for AppError {
     fn from(e: std::io::Error) -> Self {
         AppError(format!("文件错误: {e}"))
@@ -60,6 +66,8 @@ pub const TABLES: &[&str] = &[
     "ImportRecord",
     "Diary",
     "WeeklyReport",
+    "BusinessLine",
+    "ReportProfile",
     "Plan",
     "TimerRecord",
     "Setting",
@@ -107,6 +115,7 @@ impl Db {
             include_str!("../../migrations/0006_plan_import.sql"),
             include_str!("../../migrations/0007_timer.sql"),
             include_str!("../../migrations/0008_note.sql"),
+            include_str!("../../migrations/0009_weekly_form.sql"),
         ];
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = (i + 1) as i64;

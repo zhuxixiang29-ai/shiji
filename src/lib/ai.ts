@@ -43,7 +43,7 @@ export const aiCancel = (requestId: number) => invoke<void>("ai_cancel", { reque
 
 let seq = 0;
 
-export type AiKind = "summarize" | "quiz" | "ask" | "daily" | "weekly-review";
+export type AiKind = "summarize" | "quiz" | "ask" | "daily" | "weekly-review" | "week-form";
 
 const COMMAND: Record<AiKind, string> = {
   summarize: "ai_summarize",
@@ -51,6 +51,7 @@ const COMMAND: Record<AiKind, string> = {
   ask: "ai_ask",
   daily: "ai_daily_ask",
   "weekly-review": "ai_weekly_review",
+  "week-form": "ai_week_form",
 };
 
 /**
@@ -135,6 +136,104 @@ export function dailyContext(input: {
     }
   }
   return parts.join("\n");
+}
+
+/** 周报填写助手：在通用周上下文后面补上这次要填的业务线名单。 */
+export function weekFormContext(
+  input: Parameters<typeof weeklyContext>[0] & { lines: string[] }
+): string {
+  const base = weeklyContext(input);
+  const lines = input.lines.filter((l) => l.trim());
+  const tail = lines.length
+    ? `\n本次要填的业务线：${lines.join("、")}\n每条业务线各写三段：学习重点、具体动作、专业知识。`
+    : "";
+  return base + tail;
+}
+
+/** 一条业务线的 AI 草稿 */
+export interface AiLineDraft {
+  name: string;
+  focus: string;
+  actions: string;
+  knowledge: string;
+}
+
+export interface AiWeekForm {
+  lines: AiLineDraft[];
+  /** 心得体会三段，已按「业务打法／专业知识／河南市场」分行 */
+  insight: string;
+  nextPlan: string;
+}
+
+/**
+ * 解析周报填写助手的输出。
+ *
+ * 模型不一定老实按格式来（多打星号、把内容写在同一行、加编号），
+ * 所以这里按「标题行判断段落 + 冒号前标签判断字段」宽松匹配，认不出的行并入上一段。
+ */
+export function parseWeekForm(text: string): AiWeekForm {
+  const out: AiWeekForm = { lines: [], insight: "", nextPlan: "" };
+  const insightParts: string[] = [];
+  const nextParts: string[] = [];
+  let section: "line" | "insight" | "next" = "line";
+  let current: AiLineDraft | null = null;
+
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const clean = line
+      .replace(/^[-*·]\s*/, "")
+      .replace(/\*\*/g, "")
+      .trim();
+    if (!clean) continue;
+
+    if (clean.startsWith("#")) {
+      const title = clean.replace(/^#+/, "").replace(/[:：]$/, "").trim();
+      if (/心得/.test(title)) {
+        section = "insight";
+        current = null;
+      } else if (/下周/.test(title)) {
+        section = "next";
+        current = null;
+      } else {
+        section = "line";
+        current = { name: title, focus: "", actions: "", knowledge: "" };
+        out.lines.push(current);
+      }
+      continue;
+    }
+
+    const labeled = clean.match(/^(学习重点|具体动作|专业知识|业务打法|河南市场)\s*[:：]\s*(.*)$/);
+    if (labeled) {
+      const [, label, rest] = labeled;
+      if (section === "insight") {
+        insightParts.push(`${label}：${rest.trim()}`);
+        continue;
+      }
+      if (current) {
+        if (label === "学习重点" && !current.focus) {
+          current.focus = rest.trim();
+          continue;
+        }
+        if (label === "具体动作" && !current.actions) {
+          current.actions = rest.trim();
+          continue;
+        }
+        if (label === "专业知识" && !current.knowledge) {
+          current.knowledge = rest.trim();
+          continue;
+        }
+      }
+    }
+
+    if (section === "insight") insightParts.push(clean);
+    else if (section === "next") nextParts.push(clean);
+    else if (current) current.focus = current.focus ? `${current.focus}\n${clean}` : clean;
+  }
+
+  out.insight = insightParts.join("\n");
+  out.nextPlan = nextParts.join("\n");
+  return out;
 }
 
 /** 周报复盘按「## 小节」切分，供逐段采纳。 */

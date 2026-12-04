@@ -1229,3 +1229,364 @@ time {
   color: var(--color-text-muted);
   font-weight: 600;
 }
+
+/* ===== 周报（外派工作汇报单，0.8.0） =====
+   版式对应模板的六段：信息带 → 业务线矩阵 → 量化统计 → 三～六段文字。
+   业务线用卡片而不是宽表：模板 A–H 合计 1269px，桌面窗口放不下还要横向滚动。 */
+
+.weekly-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.weekly-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.weekly-head-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.weekly-tip-line {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.weekly-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.weekly-meta-cell {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  box-shadow: var(--shadow-inset-sm);
+}
+
+.weekly-meta-cell dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.weekly-meta-cell dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.weekly-meta-empty {
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.weekly-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.weekly-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.weekly-label {
+  font-size: var(--font-size-sm);
+}
+
+.weekly-num {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.weekly-num .input {
+  width: 100%;
+}
+
+/* 必填缺项：红；字数建议：橙（借用专注章节色，语义为「提醒」） */
+.weekly-hint {
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.weekly-tip {
+  color: var(--color-chapter-focus);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.weekly-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.weekly-line {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  box-shadow: var(--shadow-inset-sm);
+}
+
+.weekly-line-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.weekly-line-head h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.weekly-line-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: var(--font-size-sm);
+}
+
+.weekly-line-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.weekly-line-grid .textarea {
+  width: 100%;
+}
+
+.weekly-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+/* 状态条：草稿 / 已提交、提交倒计时、缺项统计 */
+.weekly-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  box-shadow: var(--shadow-inset-sm);
+}
+
+.weekly-status-done {
+  background: color-mix(in srgb, var(--color-success) 10%, var(--color-bg-sunken));
+}
+
+.weekly-status-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  font-size: var(--font-size-sm);
+}
+
+.weekly-status-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.weekly-badge-draft {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.weekly-status-error {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.weekly-status-note {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.weekly-week-switch {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.weekly-inline-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-3);
+}
+
+.weekly-inline-action .input {
+  flex: 1 1 16em;
+}
+
+.weekly-section-no {
+  display: inline-block;
+  margin-right: var(--space-2);
+  color: var(--color-accent-text);
+}
+
+.weekly-ai-drafts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.weekly-ai-draft {
+  background: var(--color-bg-sunken);
+  box-shadow: none;
+}
+
+.weekly-ai-draft-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+}
+
+.weekly-ai-draft-fields dt {
+  font-size: var(--font-size-sm);
+}
+
+.weekly-ai-draft-fields dd {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.weekly-legacy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+}
+
+.weekly-legacy dt {
+  font-size: var(--font-size-sm);
+}
+
+.weekly-legacy dd {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+
+/* 原始数据折叠区：填表时的参考，不进主线 */
+.weekly-raw {
+  margin-top: var(--space-2);
+}
+
+.weekly-raw summary {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  box-shadow: var(--shadow-inset-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.weekly-raw[open] summary {
+  margin-bottom: var(--space-4);
+}
+
+.weekly-focus-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.weekly-focus-date {
+  min-width: 4em;
+}
+
+.weekly-focus-minutes {
+  min-width: 5em;
+  text-align: right;
+}
+
+/* 业务线维护对话框 */
+.weekly-line-manage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.weekly-line-manage-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+}
+
+.weekly-line-manage-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.weekly-line-manage-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.weekly-line-add {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 980px) {
+  .weekly-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .weekly-form-grid,
+  .weekly-line-grid,
+  .weekly-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .weekly-line-add,
+  .weekly-line-manage-inputs {
+    grid-template-columns: 1fr;
+  }
+}

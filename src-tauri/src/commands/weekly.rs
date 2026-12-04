@@ -53,6 +53,8 @@ pub struct WeeklyReport {
     pub source_snapshot: String,
     pub generated_at: String,
     pub updated_at: String,
+    /// draft / submitted：新版周报按六段填报后才有意义，旧周报一律 draft
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -336,7 +338,7 @@ fn merge_plan_block(current: &str, block: &str) -> String {
 fn query_report(conn: &rusqlite::Connection, week_start: &str) -> CmdResult<Option<WeeklyReport>> {
     let mut stmt = conn.prepare(
         "SELECT week_start, week_end, completed, highlights, issues, next_plan,
-                source_snapshot, generated_at, updated_at
+                source_snapshot, generated_at, updated_at, status
          FROM WeeklyReport WHERE week_start = ?1 AND deleted_at IS NULL",
     )?;
     let mut rows = stmt.query(params![week_start])?;
@@ -351,6 +353,7 @@ fn query_report(conn: &rusqlite::Connection, week_start: &str) -> CmdResult<Opti
             source_snapshot: r.get(6)?,
             generated_at: r.get(7)?,
             updated_at: r.get(8)?,
+            status: r.get(9)?,
         })),
         None => Ok(None),
     }
@@ -724,7 +727,7 @@ pub fn week_report_apply_suggestions(
 fn query_all_reports(conn: &rusqlite::Connection) -> CmdResult<Vec<WeeklyReport>> {
     let mut stmt = conn.prepare(
         "SELECT week_start, week_end, completed, highlights, issues, next_plan,
-                source_snapshot, generated_at, updated_at
+                source_snapshot, generated_at, updated_at, status
          FROM WeeklyReport WHERE deleted_at IS NULL ORDER BY week_start DESC",
     )?;
     let rows = stmt.query_map([], |r| {
@@ -738,6 +741,7 @@ fn query_all_reports(conn: &rusqlite::Connection) -> CmdResult<Vec<WeeklyReport>
             source_snapshot: r.get(6)?,
             generated_at: r.get(7)?,
             updated_at: r.get(8)?,
+            status: r.get(9)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
