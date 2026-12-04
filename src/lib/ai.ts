@@ -181,14 +181,23 @@ export function parseWeekForm(text: string): AiWeekForm {
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line) continue;
+    // 先去加粗再去列表符：模型常写「**## 标题**」，反过来会把 ## 一起吃掉，
+    // 标题就不再被认成标题，整条业务线会被静默丢弃。
     const clean = line
-      .replace(/^[-*·]\s*/, "")
       .replace(/\*\*/g, "")
+      .replace(/^[-*·]\s*/, "")
+      .replace(/^(\d+[.、)]|[一二三四五六七八九十]+[、.])\s*/, "")
       .trim();
     if (!clean) continue;
 
     if (clean.startsWith("#")) {
-      const title = clean.replace(/^#+/, "").replace(/[:：]$/, "").trim();
+      // 标题里常带序号（## 1. 教育保险），去掉以便和真实业务线名对上
+      const title = clean
+        .replace(/^#+\s*/, "")
+        .trim()
+        .replace(/^(\d+[.、)]|[一二三四五六七八九十]+[、.])\s*/, "")
+        .replace(/[:：]$/, "")
+        .trim();
       if (/心得/.test(title)) {
         section = "insight";
         current = null;

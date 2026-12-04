@@ -306,8 +306,19 @@ export default function WeeklyPage() {
     }
   };
 
+  // 汇总数据取不到时也要给一份空上下文：AI 卡是填表的主力，
+  // 不能因为这一周的统计为空就整张消失（那样连「按记录起草」都点不到）。
   const aiContext = useMemo(() => {
-    if (!data) return null;
+    if (!data) {
+      return {
+        weekStart,
+        weekEnd: shiftDate(weekStart, 6),
+        diaries: [],
+        minutes: 0,
+        reviewCount: 0,
+        milestones: [],
+      };
+    }
     return {
       weekStart: data.week_start,
       weekEnd: data.week_end,
@@ -319,7 +330,7 @@ export default function WeeklyPage() {
         path_title: m.path_title,
       })),
     };
-  }, [data]);
+  }, [data, weekStart]);
 
   return (
     <div className="page">

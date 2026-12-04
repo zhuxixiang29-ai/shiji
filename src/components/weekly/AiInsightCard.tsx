@@ -54,6 +54,16 @@ export function AiInsightCard({
         (l.sub.trim() !== "" && name.includes(l.sub.trim()))
     ) ?? null;
 
+  /** 只填空白维度，已经写过的保持原样——采纳不该覆盖手写内容 */
+  const emptyFieldsOf = (target: WeekLineEntry | null) => {
+    if (!target) return null;
+    const fields: Partial<Pick<WeekLineEntry, "focus" | "actions" | "knowledge">> = {};
+    if (!target.focus.trim()) fields.focus = "";
+    if (!target.actions.trim()) fields.actions = "";
+    if (!target.knowledge.trim()) fields.knowledge = "";
+    return fields;
+  };
+
   const runFill = async () => {
     await fill.run("week-form", { text: context });
   };
@@ -109,23 +119,30 @@ export function AiInsightCard({
         <div className="weekly-ai-drafts">
           {drafts.lines.map((draft) => {
             const target = matchLine(draft.name);
+            const empty = emptyFieldsOf(target);
+            const emptyCount = empty ? Object.keys(empty).length : 0;
+            const label = !target
+              ? "未匹配到业务线"
+              : emptyCount === 0
+                ? "这条三个维度都已填"
+                : `填入空白项（${emptyCount} 处）`;
             return (
               <div key={draft.name} className="card weekly-ai-draft">
                 <div className="page-header">
                   <h4>{draft.name}</h4>
                   <Button
                     variant="ghost"
-                    onClick={() =>
-                      target &&
-                      onApplyLine(target.line_id, {
-                        focus: draft.focus,
-                        actions: draft.actions,
-                        knowledge: draft.knowledge,
-                      })
-                    }
-                    disabled={!target}
+                    onClick={() => {
+                      if (!target || !empty) return;
+                      const patch: Partial<Pick<WeekLineEntry, "focus" | "actions" | "knowledge">> = {};
+                      if ("focus" in empty && draft.focus) patch.focus = draft.focus;
+                      if ("actions" in empty && draft.actions) patch.actions = draft.actions;
+                      if ("knowledge" in empty && draft.knowledge) patch.knowledge = draft.knowledge;
+                      onApplyLine(target.line_id, patch);
+                    }}
+                    disabled={!target || emptyCount === 0}
                   >
-                    {target ? "填入这条业务线" : "未匹配到业务线"}
+                    {label}
                   </Button>
                 </div>
                 <dl className="weekly-ai-draft-fields">
@@ -148,8 +165,11 @@ export function AiInsightCard({
             <div className="card weekly-ai-draft">
               <div className="page-header">
                 <h4>心得体会</h4>
-                <Button variant="ghost" onClick={() => onApplyInsight(drafts.insight)}>
-                  填入「三」
+                <Button
+                  variant="ghost"
+                  onClick={() => onApplyInsight(drafts.insight)}
+                >
+                  {payload.insight.trim() ? "覆盖「三」" : "填入「三」"}
                 </Button>
               </div>
               <p className="ai-text" style={{ whiteSpace: "pre-wrap" }}>
@@ -162,8 +182,11 @@ export function AiInsightCard({
             <div className="card weekly-ai-draft">
               <div className="page-header">
                 <h4>下周动作</h4>
-                <Button variant="ghost" onClick={() => onApplyNextPlan(drafts.nextPlan)}>
-                  填入「五」
+                <Button
+                  variant="ghost"
+                  onClick={() => onApplyNextPlan(drafts.nextPlan)}
+                >
+                  {payload.next_plan.trim() ? "覆盖「五」" : "填入「五」"}
                 </Button>
               </div>
               <p className="ai-text" style={{ whiteSpace: "pre-wrap" }}>
