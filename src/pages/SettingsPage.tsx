@@ -159,8 +159,39 @@ export default function SettingsPage() {
       <Card>
         <h3>AI 增强</h3>
         <p className="muted" style={{ marginTop: "var(--space-1)", fontSize: "var(--font-size-sm)" }}>
-          可选的云端能力，默认关闭；核心功能不依赖它
+          可选的云端能力，默认关闭；不开也能用全部核心功能，开启后才会联网
         </p>
+
+        <div style={{ marginTop: "var(--space-3)" }}>
+          <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+            开启后有四个入口：
+          </p>
+          <ul className="ai-capability-list">
+            <li>
+              <strong>总结日记</strong>
+              <span className="muted">日记条目旁的「总结这条」，压成「做了什么 / 收获 / 待解决」，确认后追加到那条日记</span>
+            </li>
+            <li>
+              <strong>笔记出卡</strong>
+              <span className="muted">复习页「从笔记出卡」，读一篇关联笔记生成 3–5 张卡片，逐张改完再写入队列</span>
+            </li>
+            <li>
+              <strong>问今天</strong>
+              <span className="muted">今日页带上今日待办、最近三天日记、最多两篇关联笔记，回答末尾标注依据</span>
+            </li>
+            <li>
+              <strong>周报复盘</strong>
+              <span className="muted">周报页按「完成 / 收获 / 问题 / 下周」四段给建议，逐段填入，不覆盖你写过的内容</span>
+            </li>
+          </ul>
+        </div>
+
+        <div style={{ marginTop: "var(--space-3)" }}>
+          <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+            发送范围：只有上面点名的那几段文本，单次不超过 4000 字，超出部分截断并提示。API Key 存在系统钥匙串，不进数据库、不进导出文件、不进日志。关闭开关后所有入口消失，不会发起任何请求。
+          </p>
+        </div>
+
         <div style={{ marginTop: "var(--space-3)" }}>
           <AIToggle />
         </div>

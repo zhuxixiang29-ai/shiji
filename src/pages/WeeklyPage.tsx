@@ -456,7 +456,14 @@ export default function WeeklyPage() {
             </div>
           </Card>
 
-          {data && <AiInsightCard data={data} minutes={totalMinutes} />}
+          {data && (
+            <AiInsightCard
+              data={data}
+              minutes={totalMinutes}
+              sections={sections}
+              onApply={(key, text) => setSections((prev) => ({ ...prev, [key]: text }))}
+            />
+          )}
 
           <Card>
             <div className="page-header">

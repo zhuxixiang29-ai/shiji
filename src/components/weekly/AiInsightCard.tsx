@@ -1,183 +1,176 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import {
-  AiConfig,
-  aiCancel,
-  aiStream,
-  loadAiConfig,
-  weeklyContext,
-} from "../../lib/ai";
+import { AiOutput } from "../ai/AiOutput";
+import { useAiReady, useAiRun } from "../ai/useAiRun";
+import { parseWeeklyReview, weeklyContext } from "../../lib/ai";
 import { WeeklyData } from "../../lib/ipc";
+
+export interface ReportSections {
+  completed: string;
+  highlights: string;
+  issues: string;
+  next_plan: string;
+}
 
 interface Props {
   data: WeeklyData;
   minutes: number;
+  sections: ReportSections;
+  onApply: (key: keyof ReportSections, text: string) => void;
 }
 
+const REVIEW_PARTS: { key: keyof ReportSections; label: string }[] = [
+  { key: "completed", label: "本周完成事项" },
+  { key: "highlights", label: "本周收获 / 亮点" },
+  { key: "issues", label: "本周问题与不足" },
+  { key: "next_plan", label: "下周计划" },
+];
+
 /**
- * AI 辅助（可选）：把本周数据交给模型做摘要或回答一个问题。
- * 关闭 AI 或没有 key 时只提示去设置，不发请求。
+ * AI 复盘：把本周数据交给模型，按四段输出，逐段采纳。
+ * 已有内容不会被自动覆盖；每段都要手动点一次。关闭 AI 时不发请求。
  */
-export function AiInsightCard({ data, minutes }: Props) {
-  const [cfg, setCfg] = useState<AiConfig | null>(null);
-  const [summary, setSummary] = useState("");
+export function AiInsightCard({ data, minutes, sections, onApply }: Props) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
-  const [busy, setBusy] = useState<"summary" | "ask" | null>(null);
-  const [requestId, setRequestId] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [truncated, setTruncated] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const aiReady = useAiReady();
+  const review = useAiRun();
+  const ask = useAiRun();
 
-  useEffect(() => {
-    loadAiConfig()
-      .then(setCfg)
-      .catch(() => setCfg(null));
-  }, []);
+  const context = useMemo(
+    () =>
+      weeklyContext({
+        weekStart: data.week_start,
+        weekEnd: data.week_end,
+        diaries: data.diaries.map((d) => ({ date: d.date, content: d.content, tags: d.tags })),
+        minutes,
+        reviewCount: data.review_logs.length,
+        milestones: data.completed_milestones.map((m) => ({
+          title: m.title,
+          path_title: m.path_title,
+        })),
+      }),
+    [data, minutes]
+  );
 
-  const context = weeklyContext({
-    weekStart: data.week_start,
-    weekEnd: data.week_end,
-    diaries: data.diaries.map((d) => ({ date: d.date, content: d.content, tags: d.tags })),
-    minutes,
-    reviewCount: data.review_logs.length,
-    milestones: data.completed_milestones.map((m) => ({
-      title: m.title,
-      path_title: m.path_title,
-    })),
-  });
+  const parts = useMemo(() => parseWeeklyReview(review.text), [review.text]);
+  const emptyKeys = REVIEW_PARTS.filter((p) => !sections[p.key].trim()).map((p) => p.key);
 
-  const run = async (kind: "summary" | "ask") => {
-    setBusy(kind);
-    setError(null);
-    setTruncated(false);
-    setCopied(false);
-    if (kind === "summary") setSummary("");
-    else setAnswer("");
-    try {
-      const result = await aiStream(
-        kind === "summary" ? "summarize" : "ask",
-        kind === "summary"
-          ? { text: context }
-          : { question: question.trim(), context },
-        (chunk) => {
-          if (kind === "summary") setSummary((prev) => prev + chunk);
-          else setAnswer((prev) => prev + chunk);
-        },
-        setRequestId
-      );
-      setTruncated(result.truncated);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-      setRequestId(null);
-    }
+  const runReview = async () => {
+    await review.run("weekly-review", { text: context });
   };
 
-  const stop = () => {
-    if (requestId) void aiCancel(requestId);
+  const submitQuestion = async () => {
+    if (!question.trim()) return;
+    setAnswer("");
+    const text = await ask.run("ask", { question: question.trim(), context });
+    setAnswer(text);
   };
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(summary || answer);
-      setCopied(true);
-    } catch {
-      setError("复制失败，可手动选中文本");
-    }
-  };
-
-  const ready = cfg?.enabled && cfg.has_key;
+  if (aiReady === false) {
+    return (
+      <Card>
+        <h3>
+          <Sparkles size={16} aria-hidden /> AI 复盘
+        </h3>
+        <p className="muted" style={{ marginTop: "var(--space-2)", fontSize: "var(--font-size-sm)" }}>
+          AI 未开启或没有 Key。到设置页「AI 增强」打开并填入 Key 后，这里会按四段给出复盘建议；关闭状态下不会发起任何请求。
+        </p>
+      </Card>
+    );
+  }
 
   return (
     <Card>
       <div className="page-header">
-        <h3>AI 辅助</h3>
+        <h3>
+          <Sparkles size={16} aria-hidden /> AI 复盘
+        </h3>
         <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
           只发送本周文本，不发送 Key
         </span>
       </div>
 
-      {!ready ? (
-        <p className="muted" style={{ marginTop: "var(--space-2)", fontSize: "var(--font-size-sm)" }}>
-          AI 未开启或没有 Key。到设置页「AI 增强」填入 Key 后才可用，关闭状态下不会发起任何请求。
-        </p>
-      ) : (
-        <>
-          <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", marginTop: "var(--space-3)" }}>
-            <Button
-              variant="primary"
-              onClick={() => void run("summary")}
-              disabled={busy !== null}
-            >
-              <Sparkles size={16} aria-hidden />
-              生成本周摘要
-            </Button>
-            {busy && (
-              <Button variant="ghost" onClick={stop}>
-                取消生成
-              </Button>
-            )}
-            {(summary || answer) && (
-              <Button variant="ghost" onClick={copy}>
-                复制内容
-              </Button>
-            )}
-          </div>
+      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", marginTop: "var(--space-3)" }}>
+        <Button variant="primary" onClick={() => void runReview()} disabled={review.busy}>
+          生成复盘
+        </Button>
+        {emptyKeys.length > 0 && Object.values(parts).some((v) => v.trim()) && !review.busy && (
+          <Button
+            variant="ghost"
+            onClick={() => emptyKeys.forEach((k) => onApply(k, parts[k]))}
+            title="只填补还空着的段落"
+          >
+            填入空白段（{emptyKeys.length}）
+          </Button>
+        )}
+      </div>
 
-          {summary && (
-            <div style={{ marginTop: "var(--space-3)" }}>
-              <div className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-                摘要草稿（不会自动写入周报，可自行粘贴）
+      <AiOutput
+        busy={review.busy}
+        text={review.busy ? review.text : ""}
+        error={review.error}
+        truncated={review.truncated}
+        onCancel={review.cancel}
+        hint="会按「完成 / 收获 / 问题 / 下周」四段给建议，逐段确认后才会写进周报"
+      />
+
+      {Object.values(parts).some((v) => v.trim()) && (
+        <div style={{ marginTop: "var(--space-3)" }}>
+          {REVIEW_PARTS.map(({ key, label }) => {
+            const text = parts[key].trim();
+            if (!text) return null;
+            const occupied = !!sections[key].trim();
+            return (
+              <div key={key} className="card" style={{ marginBottom: "var(--space-3)" }}>
+                <div className="page-header">
+                  <h4>{label}</h4>
+                  <Button variant="ghost" onClick={() => onApply(key, text)}>
+                    {occupied ? "覆盖这段" : "填入这段"}
+                  </Button>
+                </div>
+                <p className="ai-text" style={{ whiteSpace: "pre-wrap" }}>
+                  {text}
+                </p>
+                {occupied && (
+                  <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                    这段你已写过内容，点「覆盖这段」会用 AI 版本替换
+                  </p>
+                )}
               </div>
-              <p style={{ whiteSpace: "pre-wrap", marginTop: "var(--space-2)" }}>{summary}</p>
-            </div>
-          )}
-
-          <div style={{ marginTop: "var(--space-4)" }}>
-            <label className="muted" htmlFor="ai-question">
-              问本周的一件事
-            </label>
-            <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-2)", flexWrap: "wrap" }}>
-              <input
-                id="ai-question"
-                className="input"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="例如：这周哪件事最该继续做？"
-              />
-              <Button
-                onClick={() => void run("ask")}
-                disabled={busy !== null || !question.trim()}
-              >
-                提问
-              </Button>
-            </div>
-            {answer && (
-              <p style={{ whiteSpace: "pre-wrap", marginTop: "var(--space-3)" }}>{answer}</p>
-            )}
-          </div>
-
-          {truncated && (
-            <p className="muted" style={{ marginTop: "var(--space-2)", fontSize: "var(--font-size-sm)" }}>
-              内容超过 4000 字，只发送了前面一部分
-            </p>
-          )}
-          {copied && (
-            <p className="text-success" style={{ marginTop: "var(--space-2)", fontSize: "var(--font-size-sm)" }}>
-              已复制到剪贴板
-            </p>
-          )}
-          {error && (
-            <p className="text-danger" style={{ marginTop: "var(--space-2)" }}>
-              {error}
-            </p>
-          )}
-        </>
+            );
+          })}
+        </div>
       )}
+
+      <div style={{ marginTop: "var(--space-4)" }}>
+        <label className="muted" htmlFor="ai-question">
+          问本周的一件事
+        </label>
+        <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-2)", flexWrap: "wrap" }}>
+          <input
+            id="ai-question"
+            className="input"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="例如：这周哪件事最该继续做？"
+            onKeyDown={(e) => e.key === "Enter" && void submitQuestion()}
+          />
+          <Button onClick={() => void submitQuestion()} disabled={ask.busy || !question.trim()}>
+            提问
+          </Button>
+        </div>
+        <AiOutput
+          busy={ask.busy}
+          text={answer || ask.text}
+          error={ask.error}
+          truncated={ask.truncated}
+          onCancel={ask.cancel}
+          hint={undefined}
+        />
+      </div>
     </Card>
   );
 }

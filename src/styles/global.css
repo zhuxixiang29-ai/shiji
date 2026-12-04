@@ -670,6 +670,92 @@ time {
   gap: var(--space-4);
 }
 
+/* AI 输出：轻凹陷面板，和卡片区分开，避免「卡里再套一张卡」 */
+.ai-panel {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  box-shadow: var(--shadow-inset-sm);
+}
+
+.ai-text {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  line-height: 1.7;
+}
+
+/* 引用来源：胶囊列表 */
+.ai-cites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* 能力清单：设置页说明 AI 能做什么，左侧一条强调色细线 */
+.ai-capability-list {
+  margin: var(--space-2) 0 0;
+  padding: 0 0 0 var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+.ai-capability-list li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding-left: var(--space-3);
+}
+
+.ai-capability-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.5em;
+  width: 3px;
+  height: 0.9em;
+  border-radius: var(--radius-pill);
+  background: var(--chapter, var(--color-accent));
+}
+
+/* 笔记选择：可滚动的胶囊列表，避免弹窗被撑高 */
+.note-pick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-height: 168px;
+  overflow-y: auto;
+  margin-top: var(--space-2);
+  padding: var(--space-1);
+}
+
+.note-pick {
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-sunken);
+  box-shadow: var(--shadow-inset-sm);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.note-pick:hover {
+  color: var(--color-text);
+}
+
+.note-pick.is-active {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  box-shadow: var(--shadow-raised-sm);
+}
+
 /* 容器：左右内容边界对齐 */
 .container {
   max-width: 1120px;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Eye, Pause, Play, Trash2, Undo2 } from "lucide-react";
+import { Plus, Eye, Pause, Play, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Dialog } from "../components/ui/Dialog";
@@ -8,6 +8,7 @@ import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { RatingButtons } from "../components/review/RatingButtons";
 import { CardFormDialog, CardFormValue } from "../components/review/CardFormDialog";
+import { NoteCardGenerator } from "../components/ai/NoteCardGenerator";
 import {
   ReviewCard,
   cardFront,
@@ -54,6 +55,7 @@ export default function ReviewPage() {
   const [pendingDelete, setPendingDelete] = useState<ReviewCard | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
 
   const loadQueue = useCallback(async () => {
     const next = await reviewQueue(20);
@@ -206,6 +208,10 @@ export default function ReviewPage() {
         >
           <Plus size={16} aria-hidden />
           新建卡片
+        </Button>
+        <Button variant="ghost" onClick={() => setGeneratorOpen(true)}>
+          <Sparkles size={16} aria-hidden />
+          从笔记出卡
         </Button>
       </div>
 
@@ -382,6 +388,15 @@ export default function ReviewPage() {
           删除后这张卡不再进入队列，可在设置页「回收站」30 天内恢复。
         </p>
       </Dialog>
+
+      <NoteCardGenerator
+        open={generatorOpen}
+        onClose={() => setGeneratorOpen(false)}
+        onCreated={(count) => {
+          setNotice(`已从笔记写入 ${count} 张卡片`);
+          void refresh();
+        }}
+      />
     </div>
   );
 }

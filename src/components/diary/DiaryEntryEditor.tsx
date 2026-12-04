@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { Button } from "../ui/Button";
+import { AiOutput } from "../ai/AiOutput";
+import { useAiReady, useAiRun } from "../ai/useAiRun";
 import { diaryUpdate, Diary } from "../../lib/ipc";
 
 const AUTOSAVE_MS = 800;
@@ -19,7 +22,7 @@ interface Props {
   onDelete: () => void;
 }
 
-/** 单条日记编辑：按条目独立防抖自动保存。 */
+/** 单条日记编辑：按条目独立防抖自动保存；可选「AI 总结」，结果为预览后追加。 */
 export function DiaryEntryEditor({ entry, tag, onDelete }: Props) {
   const [content, setContent] = useState(entry.content);
   const [status, setStatus] = useState<SaveStatus>("saved");
@@ -29,6 +32,8 @@ export function DiaryEntryEditor({ entry, tag, onDelete }: Props) {
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const tagsRef = useRef([tag]);
   const contentRef = useRef(entry.content);
+  const aiReady = useAiReady();
+  const ai = useAiRun();
 
   const enqueueSave = useCallback((text: string) => {
     queueRef.current = queueRef.current
@@ -69,15 +74,43 @@ export function DiaryEntryEditor({ entry, tag, onDelete }: Props) {
     }, AUTOSAVE_MS);
   };
 
+  // 只有内容够长才值得总结，太短会让模型复读原文
+  const canSummarize = content.trim().length >= 30;
+
+  const summarize = () => {
+    if (!canSummarize || ai.busy) return;
+    void ai.run("summarize", { text: content });
+  };
+
+  const adopt = () => {
+    const block = `\n\n【小结】\n${ai.text.trim()}`;
+    if (!ai.text.trim() || content.includes("【小结】")) return;
+    onChange(`${content.trimEnd()}${block}`);
+    ai.reset();
+  };
+
   return (
     <div className="card" style={{ marginBottom: "var(--space-3)" }}>
       <div className="page-header">
         <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
           {entry.updated_at.slice(0, 16).replace("T", " ")}
         </span>
-        <Button variant="ghost" onClick={onDelete}>
-          删除条目
-        </Button>
+        <div style={{ display: "flex", gap: "var(--space-2)" }}>
+          {aiReady && (
+            <Button
+              variant="ghost"
+              onClick={summarize}
+              disabled={!canSummarize || ai.busy}
+              title={canSummarize ? "把这条日记压成三行小结" : "写满 30 字后可总结"}
+            >
+              <Sparkles size={16} aria-hidden />
+              总结这条
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onDelete}>
+            删除条目
+          </Button>
+        </div>
       </div>
       {error && (
         <p className="text-danger" style={{ marginTop: "var(--space-2)" }}>
@@ -96,6 +129,30 @@ export function DiaryEntryEditor({ entry, tag, onDelete }: Props) {
       <p className="muted" style={{ marginTop: "var(--space-2)", fontSize: "var(--font-size-sm)" }}>
         {STATUS_LABEL[status]}
       </p>
+
+      <AiOutput
+        busy={ai.busy}
+        text={ai.text}
+        error={ai.error}
+        truncated={ai.truncated}
+        onCancel={ai.cancel}
+        hint={undefined}
+        actions={
+          <>
+            <Button variant="primary" onClick={adopt} disabled={content.includes("【小结】")}>
+              追加到这条日记
+            </Button>
+            <Button variant="ghost" onClick={ai.reset}>
+              丢弃小结
+            </Button>
+          </>
+        }
+      />
+      {ai.text && content.includes("【小结】") && (
+        <p className="muted" style={{ marginTop: "var(--space-2)", fontSize: "var(--font-size-sm)" }}>
+          这条日记已有小结，先删掉旧的再追加
+        </p>
+      )}
     </div>
   );
 }

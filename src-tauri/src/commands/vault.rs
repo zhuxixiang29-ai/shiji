@@ -119,6 +119,88 @@ pub struct NoteLinkRow {
     pub updated_at: String,
 }
 
+/// 交给 AI 的单篇上限：超过就截断并在前端提示，避免一次发太多字。
+const NOTE_MAX_CHARS: usize = 4000;
+const NOTE_MAX_BYTES: u64 = 1024 * 1024;
+
+#[derive(Debug, Serialize)]
+pub struct NoteContent {
+    pub rel_path: String,
+    pub title: String,
+    pub text: String,
+    pub chars: usize,
+    pub truncated: bool,
+}
+
+/// 去掉开头的 frontmatter，只留正文；标题优先取 frontmatter 的 title。
+fn strip_frontmatter(text: &str) -> (&str, Option<String>) {
+    let mut lines = text.lines();
+    if lines.next().map(|l| l.trim_end()) != Some("---") {
+        return (text, None);
+    }
+    let mut title = None;
+    let mut consumed = 0usize;
+    for line in text.lines().skip(1) {
+        consumed += line.len() + 1;
+        if line.trim_end() == "---" {
+            let head = &text[..consumed.min(text.len())];
+            for l in head.lines() {
+                if let Some(v) = l.strip_prefix("title:") {
+                    let v = v.trim().trim_matches('"').trim_matches('\'').trim();
+                    if !v.is_empty() {
+                        title = Some(v.to_string());
+                    }
+                }
+            }
+            return (&text[consumed.min(text.len())..], title);
+        }
+    }
+    (text, None) // 没有闭合的 frontmatter，按纯正文处理
+}
+
+/// 读一篇笔记的正文：只允许 vault 内的相对路径，按 4000 字截断。
+/// 供 AI 出题与问答引用；不写库、不改文件。
+#[tauri::command]
+pub fn note_read(db: State<Db>, rel_path: String) -> CmdResult<NoteContent> {
+    let vault = vault::vault_path_from_settings(&db)?;
+    let full = vault::resolve_in_vault(&vault, &rel_path)?;
+    let meta = std::fs::metadata(&full).map_err(|_| AppError("笔记不存在或已被移动".into()))?;
+    if !meta.is_file() {
+        return Err(AppError("这不是一篇笔记文件".into()));
+    }
+    if meta.len() > NOTE_MAX_BYTES {
+        return Err(AppError("笔记超过 1MB，先精简后再交给 AI".into()));
+    }
+    let raw = std::fs::read(&full)?;
+    let text = String::from_utf8_lossy(&raw).to_string();
+    let (body, fm_title) = strip_frontmatter(&text);
+    let body = body.trim();
+
+    let title = fm_title.unwrap_or_else(|| {
+        std::path::Path::new(&rel_path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&rel_path)
+            .to_string()
+    });
+
+    let chars = body.chars().count();
+    let truncated = chars > NOTE_MAX_CHARS;
+    let out = if truncated {
+        body.chars().take(NOTE_MAX_CHARS).collect::<String>()
+    } else {
+        body.to_string()
+    };
+
+    Ok(NoteContent {
+        rel_path,
+        title,
+        text: out,
+        chars,
+        truncated,
+    })
+}
+
 /// 关联展示：列出平台维护的笔记指针（只含相对路径与 hash，不含正文）。
 #[tauri::command]
 pub fn note_links(db: State<Db>) -> CmdResult<Vec<NoteLinkRow>> {

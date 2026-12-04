@@ -359,6 +359,46 @@ pub async fn ai_ask(
     Ok(AiText { text, truncated })
 }
 
+/// 周报复盘：按四个固定小节输出，前端解析后逐段采纳，不自动覆盖已有内容。
+#[tauri::command]
+pub async fn ai_weekly_review(
+    app: AppHandle,
+    db: State<'_, Db>,
+    request_id: u64,
+    text: String,
+) -> CmdResult<AiText> {
+    let (ctx, truncated) = clamp(&text);
+    let prompt = format!(
+        "你是学习复盘助手。只依据下面的本周记录写复盘，不要编造没发生的事。\n\
+         严格按四行小节输出，每节一行，不要编号、不要加粗、不要额外说明：\n\
+         ## 完成\n（本周真正完成的事，2 到 4 条，用顿号分隔）\n\
+         ## 收获\n（2 到 3 条具体认知，不要空话）\n\
+         ## 问题\n（1 到 3 条，指出卡点或拖延的原因）\n\
+         ## 下周\n（2 到 3 条可执行的具体动作，带数量或时间）\n\n{ctx}"
+    );
+    let text = run(&app, db.inner(), request_id, prompt).await?;
+    Ok(AiText { text, truncated })
+}
+
+/// 今日问答：把今日待办、最近日记与相关笔记拼进上下文后回答。
+#[tauri::command]
+pub async fn ai_daily_ask(
+    app: AppHandle,
+    db: State<'_, Db>,
+    request_id: u64,
+    question: String,
+    context: String,
+) -> CmdResult<AiText> {
+    let (ctx, truncated) = clamp(&context);
+    let prompt = format!(
+        "你是用户的学习助手。只依据下面的资料回答，资料里没有的直说没有，200 字内，语气平实不客套。\n\
+         回答完在最后单独一行写「依据：」，列出你实际引用的条目名（用顿号分隔），没引用就写「无」。\n\n\
+         资料：\n{ctx}\n\n问题：{question}"
+    );
+    let text = run(&app, db.inner(), request_id, prompt).await?;
+    Ok(AiText { text, truncated })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

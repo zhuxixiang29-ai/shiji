@@ -696,6 +696,18 @@ export const vaultPick = () => invoke<VaultStatus>("vault_pick");
 export const vaultScan = () => invoke<number>("vault_scan");
 export const vaultStatus = () => invoke<VaultStatus>("vault_status");
 export const noteLinks = () => invoke<NoteLink[]>("note_links");
+
+/** 读一篇笔记的正文（只读，不含 frontmatter，超过 4000 字会截断）。 */
+export interface NoteContent {
+  rel_path: string;
+  title: string;
+  text: string;
+  chars: number;
+  truncated: boolean;
+}
+
+export const noteRead = (relPath: string) =>
+  invoke<NoteContent>("note_read", { relPath });
 export const vaultWrite = (relPath: string, fields: Record<string, unknown>) =>
   invoke<VaultWriteResult>("vault_write", { relPath, fields });
 export const vaultResolveConflict = (relPath: string, choice: ConflictChoice) =>
