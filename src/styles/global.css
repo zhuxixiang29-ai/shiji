@@ -200,6 +200,51 @@ time {
   box-shadow: var(--shadow-inset-sm);
 }
 
+/* ============ 复习评分四档：一个色阶，深浅就是语义 ============
+   四档同色相同形状，只沿蓝色阶走：忘记最浓 → 困难 → 良好 → 简单最浅。
+   越浓 = 越该被看见（要重来），越浅 = 越轻松；文字统一用一种墨色，深浅全交给底色。
+   深浅色值都在 theme.json（light/dark 各一套），这里只管取用。 */
+.grade-btn {
+  --grade: var(--color-grade-good);
+  color: var(--color-grade-ink);
+  background: var(--grade);
+  border-color: color-mix(in srgb, var(--color-grade-ink) 18%, var(--grade));
+  box-shadow: var(--shadow-raised-sm);
+}
+
+.grade-btn:hover {
+  /* 混一点墨色：浅色主题变深、深色主题变亮，同一条规则两边都成立 */
+  color: var(--color-grade-ink);
+  background: color-mix(in srgb, var(--grade) 92%, var(--color-grade-ink));
+  box-shadow: var(--shadow-card);
+}
+
+.grade-btn:active {
+  background: color-mix(in srgb, var(--grade) 86%, var(--color-grade-ink));
+  box-shadow: var(--shadow-inset-sm);
+}
+
+.grade-btn:disabled {
+  color: color-mix(in srgb, var(--color-grade-ink) 50%, var(--color-bg-surface));
+  background: color-mix(in srgb, var(--grade) 55%, var(--color-bg-surface));
+}
+
+.grade-btn[data-grade="forgot"] {
+  --grade: var(--color-grade-forgot);
+}
+
+.grade-btn[data-grade="hard"] {
+  --grade: var(--color-grade-hard);
+}
+
+.grade-btn[data-grade="good"] {
+  --grade: var(--color-grade-good);
+}
+
+.grade-btn[data-grade="easy"] {
+  --grade: var(--color-grade-easy);
+}
+
 
 /* ============ 章节色：页面根节点声明 data-chapter，内部按需取用 ============ */
 [data-chapter="today"] {
