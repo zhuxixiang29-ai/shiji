@@ -229,6 +229,9 @@ time {
 [data-chapter="skill"] {
   --chapter: var(--color-chapter-skill);
 }
+[data-chapter="note"] {
+  --chapter: var(--color-chapter-note);
+}
 [data-chapter="settings"] {
   --chapter: var(--color-chapter-settings);
 }
@@ -993,4 +996,236 @@ time {
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--color-text-muted) 50%, transparent);
   background-clip: content-box;
+}
+
+/* ============ 笔记页：左侧目录树 + 右侧阅读区 ============ */
+.notes-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .notes-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.notes-list {
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.notes-group {
+  margin-bottom: var(--space-3);
+}
+
+.notes-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  padding: 0 var(--space-2) var(--space-1);
+}
+
+/* 长目录名不换行，超长省略；右侧计数不参与收缩 */
+.notes-group-title > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-group-title > .num {
+  flex: none;
+  margin-left: auto;
+}
+
+.notes-group-title::before {
+  content: "";
+  width: 3px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--chapter, var(--color-accent));
+}
+
+.note-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+
+.note-item:hover {
+  background: color-mix(in srgb, var(--chapter, var(--color-accent)) 8%, transparent);
+}
+
+.note-item.is-active {
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-raised-sm);
+  color: var(--chapter, var(--color-accent));
+  font-weight: 600;
+}
+
+.note-item-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.note-item-row > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-item-meta {
+  flex: none;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* 阅读区：正文排版 */
+.md-body {
+  margin-top: var(--space-4);
+  line-height: 1.85;
+  max-width: 68ch;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3,
+.md-body h4 {
+  font-family: var(--font-title);
+  line-height: 1.35;
+  margin: var(--space-5) 0 var(--space-2);
+}
+
+.notes-group-title,
+.note-item {
+  /* 目录名与标题都只占一行，靠 title 属性看全名 */
+  max-width: 100%;
+}
+
+/* 正文标题层级压在「笔记标题」之下：22 > 20 > 18 > 16 */
+.note-reader-title {
+  font-family: var(--font-title);
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.md-body h1 {
+  font-size: calc(var(--font-size-xl) * 0.92);
+}
+
+.md-body h2 {
+  font-size: calc(var(--font-size-lg) * 1.06);
+}
+
+.md-body h3 {
+  font-size: calc(var(--font-size-md) * 1.07);
+}
+
+.md-body h4 {
+  font-size: var(--font-size-md);
+}
+
+.md-body p {
+  margin: var(--space-3) 0;
+}
+
+.md-body ul,
+.md-body ol {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-5);
+}
+
+.md-body li {
+  margin: var(--space-1) 0;
+}
+
+.md-body blockquote {
+  margin: var(--space-4) 0;
+  padding: var(--space-2) var(--space-4);
+  border-left: 3px solid var(--chapter, var(--color-accent));
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  box-shadow: var(--shadow-inset-sm);
+  color: var(--color-text-muted);
+}
+
+.md-body hr {
+  border: none;
+  height: 1px;
+  margin: var(--space-5) 0;
+  background: color-mix(in srgb, var(--color-text-muted) 24%, transparent);
+}
+
+.md-body pre {
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-sunken);
+  box-shadow: var(--shadow-inset-sm);
+  overflow-x: auto;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.md-body code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  padding: 0.1em 0.36em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--chapter, var(--color-accent)) 12%, transparent);
+}
+
+.md-body pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.md-body a,
+.md-body .md-link {
+  color: var(--chapter, var(--color-accent));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.md-body strong {
+  font-weight: 700;
+}
+
+.md-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--space-4) 0;
+  font-size: var(--font-size-sm);
+}
+
+.md-body th,
+.md-body td {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text-muted) 20%, transparent);
+}
+
+.md-body th {
+  color: var(--color-text-muted);
+  font-weight: 600;
 }

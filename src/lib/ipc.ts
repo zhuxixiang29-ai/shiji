@@ -114,6 +114,10 @@ export interface ImportResult {
   imported: number;
   skipped: number;
   errors: string[];
+  /** 不算错误但需要知道的事：复制到了哪里、为什么没入库 */
+  hints: string[];
+  /** Markdown 入库后的笔记库相对路径 */
+  note_path: string | null;
 }
 
 export interface ImportRecord {
@@ -696,6 +700,46 @@ export const vaultPick = () => invoke<VaultStatus>("vault_pick");
 export const vaultScan = () => invoke<number>("vault_scan");
 export const vaultStatus = () => invoke<VaultStatus>("vault_status");
 export const noteLinks = () => invoke<NoteLink[]>("note_links");
+
+// ============ 笔记库（Note 索引）============
+
+export interface NoteRow {
+  rel_path: string;
+  title: string;
+  dir: string;
+  chars: number;
+  updated_at: string;
+  entity_type: string | null;
+  entity_id: number | null;
+}
+
+export interface NoteDetail {
+  rel_path: string;
+  title: string;
+  dir: string;
+  body: string;
+  chars: number;
+  truncated: boolean;
+  updated_at: string;
+  entity_type: string | null;
+  entity_id: number | null;
+}
+
+export interface NoteStats {
+  total: number;
+  linked: number;
+  dirs: number;
+  last_scan: string | null;
+  vault_path: string | null;
+}
+
+/** 笔记列表；query 为空即全部，dir 传了只看该目录。 */
+export const noteList = (query = "", dir = "") =>
+  invoke<NoteRow[]>("note_list", { query, dir });
+export const noteStats = () => invoke<NoteStats>("note_stats");
+/** 阅读用正文：不截断到 4000 字（上限 20 万字）。 */
+export const noteBody = (relPath: string) => invoke<NoteDetail>("note_body", { relPath });
+export const noteReindex = (relPath: string) => invoke<string>("note_reindex", { relPath });
 
 /** 读一篇笔记的正文（只读，不含 frontmatter，超过 4000 字会截断）。 */
 export interface NoteContent {

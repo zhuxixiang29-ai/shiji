@@ -97,6 +97,7 @@ export function ImportPanel() {
   const total = results.reduce((n, r) => n + r.imported, 0);
   const skipped = results.reduce((n, r) => n + r.skipped, 0);
   const errors = results.flatMap((r) => r.errors);
+  const hints = results.flatMap((r) => r.hints);
 
   return (
     <div className="section-stack">
@@ -109,7 +110,7 @@ export function ImportPanel() {
           取消导入
         </Button>
         <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-          支持带 frontmatter 的 Markdown 与结构化 JSON
+          Markdown 会进笔记库并索引；frontmatter 里的 title / skill / path 额外建复习卡与关联
         </span>
       </div>
 
@@ -134,6 +135,30 @@ export function ImportPanel() {
               <span className="num">{errors.length}</span>
             </span>
           </div>
+
+          {/* 逐文件给出结论：哪一个文件写进去了、写到了哪里、为什么没写 */}
+          <ul style={{ marginTop: "var(--space-3)", paddingLeft: "var(--space-4)" }}>
+            {results.map((r, i) => (
+              <li key={`${r.file}-${i}`} style={{ marginBottom: "var(--space-2)" }}>
+                <span>{r.file}</span>
+                <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+                  {" "}· 导入 <span className="num">{r.imported}</span> 条
+                  {r.skipped > 0 && (
+                    <>
+                      {" "}· 跳过 <span className="num">{r.skipped}</span> 条
+                    </>
+                  )}
+                  {r.imported === 0 && r.errors.length === 0 && "（这次没有可写入的内容）"}
+                </span>
+                {r.hints.map((h, k) => (
+                  <p key={k} className="muted" style={{ fontSize: "var(--font-size-sm)", margin: "2px 0 0" }}>
+                    {h}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+
           {errors.length > 0 && (
             <ul style={{ marginTop: "var(--space-2)", paddingLeft: "var(--space-4)" }}>
               {errors.slice(0, 5).map((e, i) => (
@@ -142,6 +167,12 @@ export function ImportPanel() {
                 </li>
               ))}
             </ul>
+          )}
+
+          {results.some((r) => r.note_path) && (
+            <p className="muted" style={{ marginTop: "var(--space-3)", fontSize: "var(--font-size-sm)" }}>
+              Markdown 已进笔记库，去「笔记」页可以读到正文；{hints.length > 0 && "上面写了具体落在哪一篇。"}
+            </p>
           )}
         </div>
       )}

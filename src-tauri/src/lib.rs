@@ -38,6 +38,35 @@ pub fn run() {
                     if let Err(e) = commands::vault_watch::start(&handle, &db) {
                         eprintln!("笔记目录监听未启动：{e}");
                     }
+                    // 笔记索引为空但目录已配置：后台补扫一次，
+                    // 免得升级上来的用户在「笔记」页看到空白却不知道为什么
+                    let need_scan = db
+                        .0
+                        .lock()
+                        .map(|conn| {
+                            let count: i64 = conn
+                                .query_row("SELECT COUNT(*) FROM Note", [], |r| r.get(0))
+                                .unwrap_or(0);
+                            count == 0
+                        })
+                        .unwrap_or(false);
+                    if need_scan {
+                        let handle = handle.clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            use tauri::Manager;
+                            let db = handle.state::<Db>();
+                            match crate::vault::vault_path_from_settings(&db) {
+                                Ok(vault) => {
+                                    if let Err(e) =
+                                        crate::vault::scanner::scan(&db, &vault, Some(&handle))
+                                    {
+                                        eprintln!("补扫笔记库失败：{e}");
+                                    }
+                                }
+                                Err(_) => { /* 没配置目录，什么也不做 */ }
+                            }
+                        });
+                    }
                 }
             }
             Ok(())
@@ -129,6 +158,10 @@ pub fn run() {
             commands::vault::vault_rescan,
             commands::vault::note_links,
             commands::vault::note_read,
+            commands::note::note_list,
+            commands::note::note_stats,
+            commands::note::note_body,
+            commands::note::note_reindex,
             commands::vault::vault_write,
             commands::vault::vault_resolve_conflict,
             commands::vault_sync::vault_sync_skill_level,

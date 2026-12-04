@@ -3,9 +3,10 @@
 
 use crate::db::{now_iso, today, AppError, CmdResult, Db};
 use crate::vault::frontmatter::FrontmatterDoc;
-use crate::vault::sha256_hex;
+use crate::vault::{self, scanner, sha256_hex};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_fs::FsExt;
@@ -23,6 +24,10 @@ pub struct ImportResult {
     pub imported: usize,
     pub skipped: usize,
     pub errors: Vec<String>,
+    /// 不算错误、但用户需要知道的事（复制到了哪里、为什么没入库）
+    pub hints: Vec<String>,
+    /// Markdown 入库后的 vault 相对路径
+    pub note_path: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -115,6 +120,8 @@ fn cancelled_result(file: &str) -> ImportResult {
         imported: 0,
         skipped: 0,
         errors: vec!["导入已取消".into()],
+        hints: vec![],
+        note_path: None,
     }
 }
 
@@ -169,6 +176,8 @@ fn import_one(app: &AppHandle, db: &Db, path: &str) -> ImportResult {
         imported: 0,
         skipped: 0,
         errors: vec![],
+        hints: vec![],
+        note_path: None,
     };
 
     emit(app, &file, "读取");
@@ -185,38 +194,147 @@ fn import_one(app: &AppHandle, db: &Db, path: &str) -> ImportResult {
     }
 
     emit(app, &file, "解析");
-    let is_json = path.ends_with(".json");
-    let parsed = if is_json {
-        serde_json::from_str::<JsonBundle>(&text).map_err(|e| e.to_string())
-    } else {
-        Ok(markdown_to_bundle(&text, &file, sha256_hex(text.as_bytes())))
+    if path.to_ascii_lowercase().ends_with(".json") {
+        return import_json(app, db, &file, &text, result);
+    }
+    import_markdown(app, db, path, &file, &text, result)
+}
+
+/// Markdown：正文必须进笔记库（Note 索引），frontmatter 只决定要不要额外建实体。
+/// 文件不在笔记库内时复制进 `导入/`，避免索引指向一个随时会被移动的库外路径。
+fn import_markdown(
+    app: &AppHandle,
+    db: &Db,
+    path: &str,
+    file: &str,
+    text: &str,
+    mut result: ImportResult,
+) -> ImportResult {
+    let vault = match vault::vault_path_from_settings(db) {
+        Ok(v) => v,
+        Err(_) => {
+            result.hints.push(format!(
+                "「{file}」没有入库：还没有连接笔记库。到设置 → Obsidian 笔记库选择一个目录后再导入；Markdown 的正文不会复制进数据库，只留在笔记库里。"
+            ));
+            record_import(db, file, &result);
+            return result;
+        }
     };
-    let bundle = match parsed {
+
+    // 1) 定位到库内相对路径：已在库内直接用，库外则复制进「导入/」
+    let (rel, copied) = match rel_in_vault(&vault, path) {
+        Some(rel) => (rel, false),
+        None => match copy_into_vault(&vault, path, file) {
+            Ok(pair) => pair,
+            Err(e) => {
+                result.errors.push(format!("复制进笔记库失败: {e}"));
+                record_import(db, file, &result);
+                return result;
+            }
+        },
+    };
+
+    // 2) 建索引：任何 md 都会出现在「笔记」页，不再要求 frontmatter
+    match scanner::index_one(db, &vault, &rel) {
+        Ok(title) => {
+            result.imported += 1;
+            result.note_path = Some(rel.clone());
+            result.hints.push(if copied {
+                format!("已复制进笔记库：{rel}（标题「{title}」）")
+            } else {
+                format!("已在笔记库内：{rel}（标题「{title}」，已更新索引）")
+            });
+        }
+        Err(e) => {
+            result.errors.push(format!("建立笔记索引失败: {e}"));
+            record_import(db, file, &result);
+            return result;
+        }
+    }
+    if is_cancelled() {
+        return cancelled_result(file);
+    }
+
+    // 3) frontmatter 有 skill/path/title 时，额外建实体与关联
+    let bundle = markdown_to_bundle(text, &rel, sha256_hex(text.as_bytes()));
+    emit(app, file, "校验");
+    let mut issues = Vec::new();
+    validate_bundle(&bundle, &mut issues);
+    if !issues.is_empty() {
+        result
+            .errors
+            .extend(issues.into_iter().map(|e| format!("frontmatter 校验失败: {e}")));
+        record_import(db, file, &result);
+        return result;
+    }
+    if is_cancelled() {
+        return cancelled_result(file);
+    }
+
+    emit(app, file, "写库");
+    let tx_outcome: CmdResult<()> = match db.0.lock() {
+        Ok(conn) => {
+            let mut conn = conn;
+            // 先落到变量里再返回，让事务借用先结束，conn 才能安全释放
+            let outcome = match conn.transaction() {
+                Ok(tx) => match write_bundle(&tx, &bundle, &mut result) {
+                    Ok(()) => tx.commit().map_err(|e| AppError(format!("提交失败: {e}"))),
+                    Err(e) => {
+                        let _ = tx.rollback();
+                        Err(e)
+                    }
+                },
+                Err(e) => Err(AppError(e.to_string())),
+            };
+            outcome
+        }
+        Err(e) => Err(AppError(e.to_string())),
+    };
+    if let Err(e) = tx_outcome {
+        // 笔记本身已入库，只是实体关联没写进去，不要谎报成整体失败
+        result
+            .errors
+            .push(format!("frontmatter 实体未写入（已回滚，笔记本身已入库）: {e}"));
+    }
+
+    emit(app, file, "关联");
+    record_import(db, file, &result);
+    result
+}
+
+/// JSON 初始化包：技能 / 路径 / 复习卡，与笔记库无关。
+fn import_json(
+    app: &AppHandle,
+    db: &Db,
+    file: &str,
+    text: &str,
+    mut result: ImportResult,
+) -> ImportResult {
+    let bundle = match serde_json::from_str::<JsonBundle>(text) {
         Ok(b) => b,
         Err(e) => {
             result.errors.push(format!("解析失败: {e}"));
-            record_import(db, &file, &result);
+            record_import(db, file, &result);
             return result;
         }
     };
     if is_cancelled() {
-        return cancelled_result(&file);
+        return cancelled_result(file);
     }
 
-    emit(app, &file, "校验");
+    emit(app, file, "校验");
     let mut issues = Vec::new();
     validate_bundle(&bundle, &mut issues);
     if !issues.is_empty() {
         result.errors.extend(issues.into_iter().map(|e| format!("校验失败: {e}")));
-        record_import(db, &file, &result);
+        record_import(db, file, &result);
         return result;
     }
     if is_cancelled() {
-        return cancelled_result(&file);
+        return cancelled_result(file);
     }
 
-    emit(app, &file, "写库");
-    // 事务在独立作用域内完成，结束时 MutexGuard 已释放，避免 record_import 自锁。
+    emit(app, file, "写库");
     let tx_outcome: CmdResult<()> = match db.0.lock() {
         Ok(conn) => {
             let mut conn = conn;
@@ -240,19 +358,56 @@ fn import_one(app: &AppHandle, db: &Db, path: &str) -> ImportResult {
     };
     if let Err(e) = tx_outcome {
         result.imported = 0;
-        result
-            .errors
-            .push(format!("写库失败（已回滚）: {e}"));
-        record_import(db, &file, &result);
+        result.errors.push(format!("写库失败（已回滚）: {e}"));
+        record_import(db, file, &result);
         return result;
     }
-    if is_cancelled() {
-        return cancelled_result(&file);
-    }
 
-    emit(app, &file, "关联");
-    record_import(db, &file, &result);
+    emit(app, file, "关联");
+    record_import(db, file, &result);
     result
+}
+
+/// 文件是否已在笔记库内；是则返回 vault 相对路径。
+fn rel_in_vault(vault: &Path, path: &str) -> Option<String> {
+    let v = std::fs::canonicalize(vault).ok()?;
+    let p = std::fs::canonicalize(path).ok()?;
+    p.strip_prefix(&v)
+        .ok()
+        .map(|r| r.to_string_lossy().to_string())
+}
+
+/// 把库外文件复制进 `导入/`：同名但内容不同则加序号，内容相同直接复用。
+/// 返回 (相对路径, 是否新建)。
+fn copy_into_vault(vault: &Path, src: &str, file: &str) -> CmdResult<(String, bool)> {
+    let dir = vault.join("导入");
+    std::fs::create_dir_all(&dir).map_err(|e| AppError(format!("创建导入目录失败: {e}")))?;
+    let bytes = std::fs::read(src).map_err(|e| AppError(format!("读取源文件失败: {e}")))?;
+    let src_hash = sha256_hex(&bytes);
+    let stem = Path::new(file)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("未命名");
+    for i in 1..=99 {
+        let name = if i == 1 {
+            format!("{stem}.md")
+        } else {
+            format!("{stem}-{i}.md")
+        };
+        let rel = format!("导入/{name}");
+        let dest = vault.join(&rel);
+        if dest.exists() {
+            if let Ok(existing) = std::fs::read(&dest) {
+                if sha256_hex(&existing) == src_hash {
+                    return Ok((rel, false));
+                }
+            }
+            continue;
+        }
+        std::fs::write(&dest, &bytes).map_err(|e| AppError(format!("写入失败: {e}")))?;
+        return Ok((rel, true));
+    }
+    Err(AppError("导入目录里同名文件过多，先整理后再试".into()))
 }
 
 /// 写库前校验：字段非空、枚举取值合法、等级范围正确。
@@ -425,6 +580,15 @@ fn write_bundle(
             if is_cancelled() {
                 return Err(AppError("导入已取消".into()));
             }
+            let exists: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM ReviewCard WHERE source_ref = ?1 AND deleted_at IS NULL",
+                params![c.source_ref],
+                |r| r.get(0),
+            )?;
+            if exists > 0 {
+                result.skipped += 1;
+                continue;
+            }
             tx.execute(
                 "INSERT INTO ReviewCard(source_type, source_ref, due_date) VALUES(?1, ?2, ?3)",
                 params![
@@ -567,6 +731,8 @@ mod tests {
             imported: 0,
             skipped: 0,
             errors: vec![],
+            hints: vec![],
+            note_path: None,
         };
         assert!(write_bundle(&tx, &bundle, &mut result).is_err());
         tx.rollback().unwrap();
@@ -603,6 +769,8 @@ mod tests {
             imported: 0,
             skipped: 0,
             errors: vec![],
+            hints: vec![],
+            note_path: None,
         };
         {
             let mut conn = db.0.lock().unwrap();
@@ -625,6 +793,53 @@ mod tests {
     }
 
     #[test]
+    fn outside_file_is_copied_into_vault_and_same_content_reused() {
+        let dir = std::env::temp_dir().join(format!("shiji-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(&vault).unwrap();
+        let src = dir.join("外部笔记.md");
+        std::fs::write(&src, "# 报行合一\n正文\n").unwrap();
+        let src_str = src.to_str().unwrap().to_string();
+
+        let (rel, created) = copy_into_vault(&vault, &src_str, "外部笔记.md").unwrap();
+        assert_eq!(rel, "导入/外部笔记.md");
+        assert!(created, "库外文件应复制进 导入/");
+        assert!(vault.join(&rel).exists());
+
+        // 同一份内容再导一次：复用，不再产生副本
+        let (rel2, created2) = copy_into_vault(&vault, &src_str, "外部笔记.md").unwrap();
+        assert_eq!(rel2, rel);
+        assert!(!created2);
+
+        // 同名但内容不同：加序号，不覆盖已有笔记
+        std::fs::write(&src, "# 报行合一（改）\n新正文\n").unwrap();
+        let (rel3, created3) = copy_into_vault(&vault, &src_str, "外部笔记.md").unwrap();
+        assert_eq!(rel3, "导入/外部笔记-2.md");
+        assert!(created3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rel_in_vault_detects_inside_and_outside() {
+        let dir = std::env::temp_dir().join(format!("shiji-rel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(vault.join("保险学")).unwrap();
+        let inside = vault.join("保险学/甲.md");
+        std::fs::write(&inside, "x").unwrap();
+        let outside = dir.join("乙.md");
+        std::fs::write(&outside, "x").unwrap();
+
+        assert_eq!(
+            rel_in_vault(&vault, inside.to_str().unwrap()).as_deref(),
+            Some("保险学/甲.md")
+        );
+        assert!(rel_in_vault(&vault, outside.to_str().unwrap()).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn cancel_flag_aborts_write_without_rows() {
         let _guard = CANCEL_TEST_LOCK.lock().unwrap();
         IMPORT_CANCELLED.store(true, Ordering::SeqCst);
@@ -638,6 +853,8 @@ mod tests {
             imported: 0,
             skipped: 0,
             errors: vec![],
+            hints: vec![],
+            note_path: None,
         };
         {
             let mut conn = db.0.lock().unwrap();

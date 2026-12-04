@@ -6,12 +6,14 @@ import { EmptyState } from "../ui/EmptyState";
 import { AiOutput } from "./AiOutput";
 import { useAiReady, useAiRun } from "./useAiRun";
 import { parseQuizCards } from "../../lib/ai";
-import { NoteLink, noteLinks, noteRead, reviewCardCreate } from "../../lib/ipc";
+import { NoteRow, noteList, noteRead, reviewCardCreate } from "../../lib/ipc";
 
 interface Props {
   open: boolean;
   onClose: () => void;
   onCreated: (count: number) => void;
+  /** 从笔记页带过来的那篇：传了就直接出题，不再让人再选一次 */
+  preset?: { relPath: string; title: string };
 }
 
 interface Draft {
@@ -21,11 +23,11 @@ interface Draft {
 }
 
 /**
- * 从笔记出卡：选一篇已关联的笔记 → 生成 3–5 张「正面||背面」→ 逐张可改可删 →
+ * 从笔记出卡：选一篇笔记 → 生成 3–5 张「正面||背面」→ 逐张可改可删 →
  * 勾选后写入复习队列。全程手动确认，不自动落库。
  */
-export function NoteCardGenerator({ open, onClose, onCreated }: Props) {
-  const [links, setLinks] = useState<NoteLink[] | null>(null);
+export function NoteCardGenerator({ open, onClose, onCreated, preset }: Props) {
+  const [notes, setNotes] = useState<NoteRow[] | null>(null);
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedTitle, setPickedTitle] = useState("");
@@ -36,54 +38,70 @@ export function NoteCardGenerator({ open, onClose, onCreated }: Props) {
   const ai = useAiRun();
   const aiReady = useAiReady();
 
-  const loadLinks = useCallback(() => {
-    noteLinks()
-      .then(setLinks)
+  const loadNotes = useCallback(() => {
+    noteList("")
+      .then(setNotes)
       .catch(() => {
-        setLinks([]);
-        setError("读取笔记关联失败，稍后再试一次");
+        setNotes([]);
+        setError("读取笔记列表失败，稍后再试一次");
       });
   }, []);
 
-  useEffect(() => {
-    if (open) {
-      loadLinks();
-      setPicked(null);
-      setFilter("");
+  const generate = useCallback(
+    async (relPath: string, title?: string) => {
+      setPicked(relPath);
+      setPickedTitle(title ?? relPath);
       setDrafts([]);
       setError(null);
       setNotice(null);
-      ai.reset();
-    }
+      try {
+        const note = await noteRead(relPath);
+        setPickedTitle(note.title);
+        const text = await ai.run("quiz", { text: `《${note.title}》\n${note.text}` });
+        const cards = parseQuizCards(text);
+        if (cards.length === 0) {
+          setError("这次没有生成可用的卡片，换一篇或重试");
+          return;
+        }
+        setDrafts(cards.map((c) => ({ ...c, checked: true })));
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    // ai 是稳定引用，故意不放进依赖，避免每帧重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+    [],
+  );
 
-  const shown = useMemo(() => {
-    if (!links) return [];
-    const kw = filter.trim().toLowerCase();
-    const list = kw ? links.filter((l) => l.vault_rel_path.toLowerCase().includes(kw)) : links;
-    return list.slice(0, 30);
-  }, [links, filter]);
-
-  const generate = async (relPath: string, title: string) => {
-    setPicked(relPath);
-    setPickedTitle(title);
+  useEffect(() => {
+    if (!open) return;
+    setFilter("");
     setDrafts([]);
     setError(null);
     setNotice(null);
-    try {
-      const note = await noteRead(relPath);
-      const text = await ai.run("quiz", { text: `《${note.title}》\n${note.text}` });
-      const cards = parseQuizCards(text);
-      if (cards.length === 0) {
-        setError("这次没有生成可用的卡片，换一篇或重试");
-        return;
-      }
-      setDrafts(cards.map((c) => ({ ...c, checked: true })));
-    } catch (e) {
-      setError(String(e));
+    ai.reset();
+    if (preset) {
+      void generate(preset.relPath, preset.title);
+      loadNotes();
+    } else {
+      setPicked(null);
+      setPickedTitle("");
+      loadNotes();
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, preset?.relPath]);
+
+  const shown = useMemo(() => {
+    if (!notes) return [];
+    const kw = filter.trim().toLowerCase();
+    const list = kw
+      ? notes.filter(
+          (n) =>
+            n.title.toLowerCase().includes(kw) || n.rel_path.toLowerCase().includes(kw),
+        )
+      : notes;
+    return list.slice(0, 40);
+  }, [notes, filter]);
 
   const update = (index: number, patch: Partial<Draft>) => {
     setDrafts((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
@@ -138,37 +156,44 @@ export function NoteCardGenerator({ open, onClose, onCreated }: Props) {
         </p>
       )}
 
-      {links === null ? (
-        <p className="muted">正在读取笔记关联…</p>
-      ) : links.length === 0 ? (
+      {preset ? (
+        <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+          正在用《{preset.title}》出题。想换一篇就从下面的列表里选。
+        </p>
+      ) : (
+        <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+          选一篇笔记，AI 会读它的正文出 3–5 张卡；生成后逐张确认才写入。
+        </p>
+      )}
+
+      {notes === null ? (
+        <p className="muted">正在读取笔记…</p>
+      ) : notes.length === 0 ? (
         <EmptyState
-          title="还没有关联笔记"
-          description="先到设置页连接 Obsidian 笔记目录并扫描，这里会列出可出题的笔记"
+          title="笔记库里还没有笔记"
+          description="先到设置页连接 Obsidian 笔记库并扫描，或从「文件导入」导入 Markdown"
         />
       ) : (
         <>
-          <label className="muted" htmlFor="note-filter">
-            选择笔记（{links.length} 篇已关联）
-          </label>
           <input
-            id="note-filter"
             className="input"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="按路径筛选，例如 统计/贝叶斯"
-            style={{ width: "100%", marginTop: "var(--space-2)" }}
+            placeholder={`按标题或路径筛选（共 ${notes.length} 篇）`}
+            aria-label="筛选笔记"
+            style={{ width: "100%", marginTop: "var(--space-3)" }}
           />
           <div className="note-pick-list">
-            {shown.map((l) => (
+            {shown.map((n) => (
               <button
-                key={l.id}
+                key={n.rel_path}
                 type="button"
-                className={`note-pick${picked === l.vault_rel_path ? " is-active" : ""}`}
-                onClick={() => void generate(l.vault_rel_path, l.vault_rel_path)}
+                className={`note-pick${picked === n.rel_path ? " is-active" : ""}`}
+                onClick={() => void generate(n.rel_path, n.title)}
                 disabled={ai.busy}
-                title={`${l.entity_type} #${l.entity_id}`}
+                title={n.rel_path}
               >
-                {l.vault_rel_path}
+                {n.title}
               </button>
             ))}
           </div>

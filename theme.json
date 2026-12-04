@@ -44,6 +44,7 @@
     "color-chapter-history": "#4E567E",
     "color-chapter-path": "#1F6F8B",
     "color-chapter-skill": "#6B4FC4",
+    "color-chapter-note": "#8C6239",
     "color-chapter-settings": "#5B6390"
   },
   "dark": {
@@ -84,6 +85,7 @@
     "color-chapter-history": "#9AA5CA",
     "color-chapter-path": "#6CC0DC",
     "color-chapter-skill": "#B79CF8",
+    "color-chapter-note": "#D8A876",
     "color-chapter-settings": "#9AA3C6"
   },
   "shared": {

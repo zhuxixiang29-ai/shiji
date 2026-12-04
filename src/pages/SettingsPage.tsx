@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
 import { RefreshCw } from "lucide-react";
 import { ThemeSwitcher } from "../components/settings/ThemeSwitcher";
@@ -118,9 +119,12 @@ export default function SettingsPage() {
         <div className="page-header">
           <h3>笔记关联</h3>
           <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-            仅保存相对路径与 hash，不保存正文
+            笔记的整体浏览与阅读在左侧「笔记」页；这里只列挂了实体的那些
           </span>
         </div>
+        <p style={{ marginTop: "var(--space-2)", fontSize: "var(--font-size-sm)" }}>
+          <Link to="/notes">打开「笔记」页 →</Link>
+        </p>
         <div style={{ marginTop: "var(--space-3)" }}>
           <NoteLinkList />
         </div>
@@ -149,7 +153,7 @@ export default function SettingsPage() {
       <Card>
         <h3>文件导入</h3>
         <p className="muted" style={{ marginTop: "var(--space-1)", fontSize: "var(--font-size-sm)" }}>
-          一次性初始化数据；导入在事务中执行，出错不会留下半写入
+          Markdown 会复制进笔记库并建索引（无 frontmatter 也收）；JSON 用于初始化技能 / 路径 / 复习卡。导入在事务中执行，出错不会留下半写入
         </p>
         <div style={{ marginTop: "var(--space-3)" }}>
           <ImportPanel />

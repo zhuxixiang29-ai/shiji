@@ -6,6 +6,7 @@ import {
   History,
   Layers,
   ListTodo,
+  BookOpen,
   NotebookPen,
   Timer as TimerIcon,
   Map,
@@ -18,6 +19,7 @@ import TimerPage from "./pages/TimerPage";
 import PlanImportPage from "./pages/PlanImportPage";
 import ReviewPage from "./pages/ReviewPage";
 import DiaryPage from "./pages/DiaryPage";
+import NotesPage from "./pages/NotesPage";
 import WeeklyPage from "./pages/WeeklyPage";
 import HistoryPage from "./pages/HistoryPage";
 import PathsPage from "./pages/PathsPage";
@@ -32,6 +34,7 @@ const NAV = [
   { to: "/timer", label: "专注", icon: TimerIcon, chapter: "focus" },
   { to: "/review", label: "复习", icon: Layers, chapter: "review" },
   { to: "/diary", label: "日记", icon: NotebookPen, chapter: "diary" },
+  { to: "/notes", label: "笔记", icon: BookOpen, chapter: "note" },
   { to: "/weekly", label: "周报", icon: CalendarRange, chapter: "weekly" },
   { to: "/history", label: "历史", icon: History, chapter: "history" },
   { to: "/paths", label: "路径", icon: Map, chapter: "path" },
@@ -81,6 +84,7 @@ function Shell() {
           <Route path="/plans/import" element={<PlanImportPage />} />
           <Route path="/review" element={<ReviewPage />} />
           <Route path="/diary" element={<DiaryPage />} />
+          <Route path="/notes" element={<NotesPage />} />
           <Route path="/weekly" element={<WeeklyPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/paths" element={<PathsPage />} />

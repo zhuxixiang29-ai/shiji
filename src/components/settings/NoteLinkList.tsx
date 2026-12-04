@@ -28,7 +28,7 @@ export function NoteLinkList() {
     return (
       <EmptyState
         title="暂无关联笔记"
-        description="导入带 frontmatter 的 Markdown，或连接 Obsidian 目录并扫描后，这里会显示笔记指针"
+        description="带 skill / path / pg_id 的笔记会出现在这里，对应到技能、路径或复习卡。想浏览全部笔记，去左侧「笔记」页"
       />
     );
   }

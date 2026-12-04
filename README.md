@@ -103,7 +103,8 @@ src-tauri/src/vault/    frontmatter 有序解析、扫描、写回、冲突
 - SQLite：应用数据目录 `shiji.db`（macOS: `~/Library/Application Support/cn.shiji.app/`）
 - 自动备份：同目录 `backups/`，每天首次启动生成一份，保留最近 30 份
 - 回收站：软删除的路径/里程碑/技能/卡片/日记/周报/计划/专注记录，保留 30 天
-- 笔记正文：你自己的 Obsidian vault，由设置页选择目录；平台只存相对路径与 hash
+- 笔记正文：你自己的 Obsidian vault，由设置页选择目录；平台只存相对路径、标题、目录、字数与 hash（`Note` 表），正文始终在磁盘上
+- 笔记索引不依赖 frontmatter：标题取 `title` → 首个 H1 → 文件名；frontmatter 里的 `skill` / `path` / `pg_id` 只决定要不要额外挂到技能、路径或复习卡上
 - API Key：macOS 钥匙串（`cn.shiji.app` / `ai_api_key`），SQLite 只存引用；导出与日志都不含 Key
 - 日记与周报：仅存本机 `shiji.db` 的 `Diary` / `WeeklyReport` 表，不对外分享
 - 周报里的计划建议带 `【来自计划模块】` 标记：再生成或再带入时整块替换，块前的用户文字保留，不会重复堆叠
