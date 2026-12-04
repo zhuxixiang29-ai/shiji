@@ -513,6 +513,17 @@ time {
   }
 }
 
+/* 忙碌指示：图标自转，用于「正在扫描 / 正在导入」这类耗时操作 */
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* 卡片进场动画：每页最多一次 */
 @keyframes card-enter {
   from {

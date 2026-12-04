@@ -32,6 +32,20 @@ impl From<std::io::Error> for AppError {
 
 pub type CmdResult<T> = Result<T, AppError>;
 
+/// 把耗时的活挪出主线程。
+///
+/// Tauri 的同步命令在主线程执行，命令里做全量扫描、大文件读写或等对话框，
+/// 会把事件循环一起堵住，窗口表现为「点了没反应 / 卡死」。
+pub async fn off_main<F, R>(f: F) -> CmdResult<R>
+where
+    F: FnOnce() -> CmdResult<R> + Send + 'static,
+    R: Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| AppError(format!("后台任务异常：{e}")))?
+}
+
 /// 数据库里的全部业务表，按父子顺序排列（父在前），备份/导出/恢复共用。
 /// `Setting` 放在最后：恢复时先清业务数据，再覆盖配置。
 pub const TABLES: &[&str] = &[

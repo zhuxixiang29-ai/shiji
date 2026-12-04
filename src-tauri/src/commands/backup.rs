@@ -6,11 +6,12 @@
 //! - 导出剔除 `ai_*` 配置，密钥永远不进导出文件。
 //! - 回收站保留 30 天，启动时清理过期项。
 
-use crate::db::{now_iso, setting_get, setting_set, AppError, CmdResult, Db, TABLES};
+use crate::db::{now_iso, off_main, setting_get, setting_set, AppError, CmdResult, Db, TABLES};
 use rusqlite::types::Value;
 use rusqlite::{params, params_from_iter, Connection, OpenFlags};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager};
 
 const BACKUP_PREFIX: &str = "shiji-";
 const BACKUP_EXT: &str = ".db";
@@ -182,19 +183,23 @@ pub fn daily_backup_if_needed(db: &Db) -> CmdResult<bool> {
 }
 
 #[tauri::command]
-pub fn backup_create(db: tauri::State<Db>) -> CmdResult<BackupEntry> {
-    let name = write_backup_file(db.inner(), "shiji")?;
-    let check = {
-        let conn = db.inner().0.lock().map_err(|e| AppError(e.to_string()))?;
-        let keep = keep_count(&conn);
-        setting_set(&conn, "last_backup_at", &now_iso())?;
-        keep
-    };
-    prune_backups(db.inner(), check)?;
-    read_dir_entries(db.inner())?
-        .into_iter()
-        .find(|e| e.name == name)
-        .ok_or_else(|| AppError("备份已生成但未在列表中读到".into()))
+pub async fn backup_create(app: AppHandle) -> CmdResult<BackupEntry> {
+    off_main(move || {
+        let db = app.state::<Db>();
+        let name = write_backup_file(&db, "shiji")?;
+        let check = {
+            let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+            let keep = keep_count(&conn);
+            setting_set(&conn, "last_backup_at", &now_iso())?;
+            keep
+        };
+        prune_backups(&db, check)?;
+        read_dir_entries(&db)?
+            .into_iter()
+            .find(|e| e.name == name)
+            .ok_or_else(|| AppError("备份已生成但未在列表中读到".into()))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -310,8 +315,12 @@ fn restore(db: &Db, name: &str) -> CmdResult<RestoreOutcome> {
 }
 
 #[tauri::command]
-pub fn backup_restore(db: tauri::State<Db>, name: String) -> CmdResult<RestoreOutcome> {
-    restore(db.inner(), &name)
+pub async fn backup_restore(app: AppHandle, name: String) -> CmdResult<RestoreOutcome> {
+    off_main(move || {
+        let db = app.state::<Db>();
+        restore(&db, &name)
+    })
+    .await
 }
 
 // ============ 全量导出 / 导入 ============
@@ -425,8 +434,12 @@ pub fn export_to(db: &Db, path: &str) -> CmdResult<ExportOutcome> {
 }
 
 #[tauri::command]
-pub fn export_all(db: tauri::State<Db>, path: String) -> CmdResult<ExportOutcome> {
-    export_to(db.inner(), &path)
+pub async fn export_all(app: AppHandle, path: String) -> CmdResult<ExportOutcome> {
+    off_main(move || {
+        let db = app.state::<Db>();
+        export_to(&db, &path)
+    })
+    .await
 }
 
 struct ParsedImport {
@@ -494,8 +507,12 @@ pub fn inspect_import(db: &Db, path: &str) -> CmdResult<ImportPreview> {
 }
 
 #[tauri::command]
-pub fn import_inspect(db: tauri::State<Db>, path: String) -> CmdResult<ImportPreview> {
-    inspect_import(db.inner(), &path)
+pub async fn import_inspect(app: AppHandle, path: String) -> CmdResult<ImportPreview> {
+    off_main(move || {
+        let db = app.state::<Db>();
+        inspect_import(&db, &path)
+    })
+    .await
 }
 
 fn json_to_value(v: &serde_json::Value) -> Value {
@@ -594,8 +611,12 @@ pub fn apply_import(db: &Db, path: &str) -> CmdResult<ImportOutcome> {
 }
 
 #[tauri::command]
-pub fn import_all(db: tauri::State<Db>, path: String) -> CmdResult<ImportOutcome> {
-    apply_import(db.inner(), &path)
+pub async fn import_all(app: AppHandle, path: String) -> CmdResult<ImportOutcome> {
+    off_main(move || {
+        let db = app.state::<Db>();
+        apply_import(&db, &path)
+    })
+    .await
 }
 
 // ============ 回收站 ============

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, Loader2 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { vaultPick, VaultStatus } from "../../lib/ipc";
 
@@ -13,6 +13,7 @@ export function VaultPicker({ status, onChange }: Props) {
   const [busy, setBusy] = useState(false);
 
   const pick = async () => {
+    if (busy) return; // 连点只放行一次，避免叠加多个选择框
     setBusy(true);
     try {
       onChange(await vaultPick());
@@ -24,12 +25,17 @@ export function VaultPicker({ status, onChange }: Props) {
   };
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
       <Button onClick={pick} disabled={busy}>
-        <FolderOpen size={16} aria-hidden />
-        选择笔记目录
+        {busy ? <Loader2 size={16} className="spin" aria-hidden /> : <FolderOpen size={16} aria-hidden />}
+        {busy ? "正在扫描…" : "选择笔记目录"}
       </Button>
-      {status.state === "connected" && (
+      {busy && (
+        <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+          笔记多的目录首次扫描会慢一些，期间可以继续用其它页面
+        </span>
+      )}
+      {!busy && status.state === "connected" && (
         <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
           {status.path}
         </span>

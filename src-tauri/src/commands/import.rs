@@ -118,15 +118,30 @@ fn cancelled_result(file: &str) -> ImportResult {
     }
 }
 
+/// 导入若干文件。解析 + hash 校验 + 写库都不轻，必须离开主线程：
+/// 同步命令在主线程跑，选的笔记一多，进度事件发不出去、窗口会看起来卡死。
 #[tauri::command]
-pub fn import_files(
-    app: AppHandle,
-    db: State<Db>,
-    paths: Vec<String>,
+pub async fn import_files(app: AppHandle, paths: Vec<String>) -> CmdResult<Vec<ImportResult>> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = {
+            use tauri::Manager;
+            handle.state::<Db>()
+        };
+        import_files_blocking(&handle, &db, &paths)
+    })
+    .await
+    .map_err(|e| AppError(format!("导入线程异常：{e}")))?
+}
+
+fn import_files_blocking(
+    app: &AppHandle,
+    db: &Db,
+    paths: &[String],
 ) -> CmdResult<Vec<ImportResult>> {
     IMPORT_CANCELLED.store(false, Ordering::SeqCst);
     let mut results = Vec::with_capacity(paths.len());
-    for p in &paths {
+    for p in paths {
         if is_cancelled() {
             results.push(cancelled_result(&file_name(p)));
             break;
@@ -137,7 +152,7 @@ pub fn import_files(
                 let _ = app.fs_scope().allow_directory(dir, false);
             }
         }
-        let result = import_one(&app, &db, p);
+        let result = import_one(app, db, p);
         let stopped = is_cancelled();
         results.push(result);
         if stopped {
