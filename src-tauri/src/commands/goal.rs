@@ -346,7 +346,7 @@ fn goal_select() -> String {
                 g.domain_id, d.name, d.color_key, g.priority, g.status, g.progress, \
                 g.note, g.created_at, g.updated_at, \
                 (SELECT COUNT(*) FROM Path pc WHERE pc.goal_id = g.id AND pc.deleted_at IS NULL), \
-                (SELECT COUNT(*) FROM Plan t WHERE {task_scope}), \
+                (SELECT COUNT(*) FROM Plan t WHERE {task_scope} AND t.status <> 'cancelled'), \
                 (SELECT COUNT(*) FROM Plan t WHERE {task_scope} AND t.status = 'done'), \
                 (SELECT COUNT(*) FROM Milestone m JOIN Path pm ON pm.id = m.path_id \
                    WHERE pm.goal_id = g.id AND pm.deleted_at IS NULL AND m.deleted_at IS NULL), \
@@ -593,8 +593,10 @@ fn projects_of_goal(conn: &Connection, goal_id: i64) -> CmdResult<Vec<ProjectRow
         "SELECT p.id, p.title, p.kind, p.type, p.status, p.target_date,
                 (SELECT COUNT(*) FROM Milestone m WHERE m.path_id = p.id AND m.deleted_at IS NULL),
                 (SELECT COUNT(*) FROM Milestone m WHERE m.path_id = p.id AND m.deleted_at IS NULL AND m.done = 1),
-                (SELECT COUNT(*) FROM Plan t WHERE t.project_id = p.id AND t.deleted_at IS NULL),
-                (SELECT COUNT(*) FROM Plan t WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.status = 'done')
+                (SELECT COUNT(*) FROM Plan t WHERE t.project_id = p.id AND t.deleted_at IS NULL
+                   AND t.status <> 'cancelled'),
+                (SELECT COUNT(*) FROM Plan t WHERE t.project_id = p.id AND t.deleted_at IS NULL
+                   AND t.status = 'done')
          FROM Path p WHERE p.goal_id = ?1 AND p.deleted_at IS NULL ORDER BY p.id",
     )?;
     let rows = stmt.query_map(params![goal_id], |r| {
@@ -617,10 +619,11 @@ fn projects_of_goal(conn: &Connection, goal_id: i64) -> CmdResult<Vec<ProjectRow
 /// 目标下的任务：直接挂目标的，或挂在属于该目标的项目下的。
 fn plans_of_goal(conn: &Connection, goal_id: i64) -> CmdResult<Vec<Plan>> {
     let sql = format!(
-        "SELECT {PLAN_COLS} FROM Plan t WHERE t.deleted_at IS NULL
-           AND (t.goal_id = ?1 OR t.project_id IN
-                (SELECT p.id FROM Path p WHERE p.goal_id = ?1 AND p.deleted_at IS NULL))
-         ORDER BY (t.status = 'done') ASC, t.priority ASC, t.end_date ASC, t.id DESC"
+        "SELECT {PLAN_COLS} FROM Plan p WHERE p.deleted_at IS NULL
+           AND (p.goal_id = ?1 OR p.project_id IN
+                (SELECT pj.id FROM Path pj WHERE pj.goal_id = ?1 AND pj.deleted_at IS NULL))
+         ORDER BY (p.status IN ('done', 'cancelled')) ASC, p.priority ASC, p.end_date ASC,
+                  p.id DESC"
     );
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(params![goal_id], plan::row_to_plan)?;
@@ -939,7 +942,8 @@ pub fn goal_metric_delete(db: State<Db>, id: i64) -> CmdResult<()> {
 /// 没挂到任何目标上的未完成任务：顶部那条「N 条计划还没挂目标」用它。
 fn count_unlinked(conn: &Connection) -> CmdResult<i64> {
     Ok(conn.query_row(
-        "SELECT COUNT(*) FROM Plan t WHERE t.deleted_at IS NULL AND t.status <> 'done'
+        "SELECT COUNT(*) FROM Plan t WHERE t.deleted_at IS NULL
+           AND t.status NOT IN ('done', 'cancelled')
            AND t.goal_id IS NULL
            AND (t.project_id IS NULL
                 OR (SELECT p.goal_id FROM Path p WHERE p.id = t.project_id) IS NULL)",
@@ -953,7 +957,8 @@ pub fn plan_unlinked(db: State<Db>, limit: Option<i64>) -> CmdResult<UnlinkedPla
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
     let total = count_unlinked(&conn)?;
     let sql = format!(
-        "SELECT {PLAN_COLS} FROM Plan t WHERE t.deleted_at IS NULL AND t.status <> 'done'
+        "SELECT {PLAN_COLS} FROM Plan t WHERE t.deleted_at IS NULL
+           AND t.status NOT IN ('done', 'cancelled')
            AND t.goal_id IS NULL
            AND (t.project_id IS NULL
                 OR (SELECT p.goal_id FROM Path p WHERE p.id = t.project_id) IS NULL)
@@ -1026,6 +1031,7 @@ mod tests {
                 tags: None,
                 goal_id,
                 project_id: None,
+                ..Default::default()
             },
         )
         .unwrap()

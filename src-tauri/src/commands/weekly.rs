@@ -210,9 +210,11 @@ pub fn plan_week_stats(db: &Db, week_start: &str) -> CmdResult<PlanWeekStats> {
     {
         let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
         let mut stmt = conn.prepare(
+            // 取消的任务不算进本周计划：它既不是「欠着的」，也不该拉低完成率
             "SELECT id, title, priority, start_date, end_date, status, done_at
              FROM Plan
-             WHERE deleted_at IS NULL AND start_date <= ?1 AND end_date >= ?2",
+             WHERE deleted_at IS NULL AND status <> 'cancelled'
+               AND start_date <= ?1 AND end_date >= ?2",
         )?;
         let rows = stmt.query_map(params![end, start], |r| {
             Ok((

@@ -74,6 +74,7 @@ pub const TABLES: &[&str] = &[
     "Plan",
     "Tag",
     "PlanTag",
+    "PlanEvent",
     "TimerRecord",
     "Setting",
 ];
@@ -123,25 +124,51 @@ impl Db {
             include_str!("../../migrations/0009_weekly_form.sql"),
             include_str!("../../migrations/0010_plan_track_tags.sql"),
             include_str!("../../migrations/0011_goal.sql"),
+            include_str!("../../migrations/0012_plan_tree.sql"),
         ];
+        if version >= MIGRATIONS.len() as i64 {
+            return Ok(());
+        }
+
+        // 0012 要重建 Plan 表（放宽 status 的 CHECK），而 DROP TABLE Plan 会触发
+        // TimerRecord.plan_id 的 ON DELETE SET NULL —— 外键开着的话，一次迁移就把
+        // 所有专注记录的计划归属清空了。所以迁移期统一关掉外键检查，
+        // 迁移完用 foreign_key_check 收尾：有问题就报错，不让脏数据进去。
+        // PRAGMA foreign_keys 在事务里是空操作，必须在 BEGIN 之前设置。
+        conn.pragma_update(None, "foreign_keys", "OFF")?;
+
+        let mut outcome: CmdResult<()> = Ok(());
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = (i + 1) as i64;
-            if version < v {
-                conn.execute_batch("BEGIN")?;
-                let applied = conn.execute_batch(sql);
-                match applied {
-                    Ok(()) => {
-                        conn.pragma_update(None, "user_version", v)?;
-                        conn.execute_batch("COMMIT")?;
-                    }
-                    Err(e) => {
-                        let _ = conn.execute_batch("ROLLBACK");
-                        return Err(AppError(format!("迁移 {v} 失败: {e}")));
-                    }
+            if version >= v {
+                continue;
+            }
+            conn.execute_batch("BEGIN")?;
+            match conn.execute_batch(sql) {
+                Ok(()) => {
+                    conn.pragma_update(None, "user_version", v)?;
+                    conn.execute_batch("COMMIT")?;
+                }
+                Err(e) => {
+                    let _ = conn.execute_batch("ROLLBACK");
+                    outcome = Err(AppError(format!("迁移 {v} 失败: {e}")));
+                    break;
                 }
             }
         }
-        Ok(())
+
+        if outcome.is_ok() {
+            let broken: i64 =
+                conn.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+            if broken > 0 {
+                outcome = Err(AppError(format!(
+                    "迁移后有 {broken} 处外键对不上，已停止启动；请从备份恢复后再试"
+                )));
+            }
+        }
+
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        outcome
     }
 }
 

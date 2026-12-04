@@ -9,6 +9,8 @@ import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { CountUp } from "../components/ui/CountUp";
 import { PlanRow, nextStatus } from "../components/plan/PlanRow";
 import { PlanFormDialog } from "../components/plan/PlanFormDialog";
+import { PostponeDialog } from "../components/plan/PostponeDialog";
+import { PlanEventsDialog } from "../components/plan/PlanEventsDialog";
 import { TagManagerDialog } from "../components/plan/TagManagerDialog";
 import { FocusWorkbench } from "../components/focus/FocusWorkbench";
 import { AttachPlansDialog } from "../components/goals/AttachPlansDialog";
@@ -26,6 +28,7 @@ import {
   planCreate,
   planDelete,
   planList,
+  planPostpone,
   planSetStatus,
   planStats,
   planUnlinked,
@@ -42,6 +45,7 @@ const FILTERS: { key: PlanFilter; label: string }[] = [
   { key: "week", label: "本周" },
   { key: "overdue", label: "逾期" },
   { key: "done", label: "已完成" },
+  { key: "cancelled", label: "已取消" },
 ];
 
 const TRACKS: (PlanTrack | "all")[] = ["all", "study", "work", "life"];
@@ -79,6 +83,10 @@ export default function PlansPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Plan | null>(null);
+  /** 正在给哪条任务加子任务 */
+  const [parentForNew, setParentForNew] = useState<Plan | null>(null);
+  const [postponing, setPostponing] = useState<Plan | null>(null);
+  const [eventsPlan, setEventsPlan] = useState<Plan | null>(null);
   const [tagOpen, setTagOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,16 +158,34 @@ export default function PlansPage() {
     void reloadLinks();
   }, [reloadTags, reloadLinks]);
 
+  // 树：子任务挂到父任务下面。父任务被筛掉（或已删）时，子任务当顶层显示，
+  // 不能因为筛选条件把一条任务藏起来 —— 看不见的待办最容易被忘掉。
+  const tree = useMemo(() => {
+    const ids = new Set(plans.map((p) => p.id));
+    const children = new Map<number, Plan[]>();
+    const roots: Plan[] = [];
+    for (const p of plans) {
+      if (p.parent_id !== null && ids.has(p.parent_id)) {
+        const list = children.get(p.parent_id);
+        if (list) list.push(p);
+        else children.set(p.parent_id, [p]);
+      } else {
+        roots.push(p);
+      }
+    }
+    return { roots, children };
+  }, [plans]);
+
   // 周分组：按周次升序，组内保持后端排序（未完成 → 优先级 → 截止日期）
   const groups = useMemo(() => {
     const map = new Map<string, Plan[]>();
-    for (const p of plans) {
+    for (const p of tree.roots) {
       const list = map.get(p.week_start);
       if (list) list.push(p);
       else map.set(p.week_start, [p]);
     }
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [plans]);
+  }, [tree]);
 
   const submit = async (value: PlanInput) => {
     setBusy(true);
@@ -168,6 +194,7 @@ export default function PlansPage() {
       else await planCreate(value);
       setFormOpen(false);
       setEditing(null);
+      setParentForNew(null);
       await Promise.all([load(), reloadTags(), reloadLinks()]);
     } catch (e) {
       setError(String(e));
@@ -204,7 +231,28 @@ export default function PlansPage() {
 
   const openCreate = () => {
     setEditing(null);
+    setParentForNew(null);
     setFormOpen(true);
+  };
+
+  const openChild = (parent: Plan) => {
+    setEditing(null);
+    setParentForNew(parent);
+    setFormOpen(true);
+  };
+
+  const confirmPostpone = async (endDate: string, reason: string) => {
+    if (!postponing) return;
+    setBusy(true);
+    try {
+      await planPostpone(postponing.id, endDate, reason || null);
+      setPostponing(null);
+      await load();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const sendToFocus = (plan: Plan) => {
@@ -397,22 +445,50 @@ export default function PlansPage() {
               </span>
             </div>
             {items.map((p, i) => (
-              <PlanRow
-                key={p.id}
-                index={i}
-                plan={p}
-                busy={busy}
-                onToggleDone={(plan) =>
-                  void setStatus(plan, plan.status === "done" ? "todo" : "done")
-                }
-                onCycleStatus={(plan) => void setStatus(plan, nextStatus(plan.status))}
-                onEdit={(plan) => {
-                  setEditing(plan);
-                  setFormOpen(true);
-                }}
-                onDelete={setPendingDelete}
-                onFocus={sendToFocus}
-              />
+              <div className="plan-node" key={p.id}>
+                <PlanRow
+                  index={i}
+                  plan={p}
+                  busy={busy}
+                  onToggleDone={(plan) =>
+                    void setStatus(plan, plan.status === "done" ? "todo" : "done")
+                  }
+                  onCycleStatus={(plan) => void setStatus(plan, nextStatus(plan.status))}
+                  onEdit={(plan) => {
+                    setEditing(plan);
+                    setParentForNew(null);
+                    setFormOpen(true);
+                  }}
+                  onDelete={setPendingDelete}
+                  onFocus={sendToFocus}
+                  onPostpone={setPostponing}
+                  onAddChild={openChild}
+                  onShowEvents={setEventsPlan}
+                />
+                {(tree.children.get(p.id) ?? []).map((child, ci) => (
+                  <PlanRow
+                    key={child.id}
+                    isChild
+                    index={ci}
+                    plan={child}
+                    busy={busy}
+                    onToggleDone={(plan) =>
+                      void setStatus(plan, plan.status === "done" ? "todo" : "done")
+                    }
+                    onCycleStatus={(plan) => void setStatus(plan, nextStatus(plan.status))}
+                    onEdit={(plan) => {
+                      setEditing(plan);
+                      setParentForNew(null);
+                      setFormOpen(true);
+                    }}
+                    onDelete={setPendingDelete}
+                    onFocus={sendToFocus}
+                    onPostpone={setPostponing}
+                    onAddChild={openChild}
+                    onShowEvents={setEventsPlan}
+                  />
+                ))}
+              </div>
             ))}
           </section>
         ))
@@ -425,10 +501,12 @@ export default function PlansPage() {
         tags={tags}
         goals={goals}
         projects={projects}
+        parent={parentForNew}
         onTagsReload={reloadTags}
         onClose={() => {
           setFormOpen(false);
           setEditing(null);
+          setParentForNew(null);
         }}
         onSubmit={(value) => void submit(value)}
       />
@@ -441,6 +519,20 @@ export default function PlansPage() {
           void reloadLinks();
           void load();
         }}
+      />
+
+      <PostponeDialog
+        open={postponing !== null}
+        plan={postponing}
+        busy={busy}
+        onClose={() => setPostponing(null)}
+        onSubmit={(endDate, reason) => void confirmPostpone(endDate, reason)}
+      />
+
+      <PlanEventsDialog
+        open={eventsPlan !== null}
+        plan={eventsPlan}
+        onClose={() => setEventsPlan(null)}
       />
 
       <TagManagerDialog

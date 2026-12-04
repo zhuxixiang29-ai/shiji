@@ -1479,6 +1479,7 @@ mod tests {
                 tags: None,
                 goal_id: None,
                 project_id: None,
+                ..Default::default()
             },
         )
         .unwrap();

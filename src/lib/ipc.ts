@@ -227,7 +227,8 @@ export interface ReportSections {
 
 // ============ 学习计划（0.3.0） ============
 
-export type PlanStatus = "todo" | "doing" | "done";
+/** 四个「人决定的」状态；「延期」不在这里 —— 它是截止日与今天比出来的 */
+export type PlanStatus = "todo" | "doing" | "done" | "cancelled";
 /** 1 高 / 2 中 / 3 低 */
 export type PlanPriority = 1 | 2 | 3;
 /** manual 手录；csv / xlsx / text 来自批量导入 */
@@ -256,9 +257,39 @@ export interface Plan {
   goal_id: number | null;
   /** 挂到的项目（Path） */
   project_id: number | null;
+  /** 父任务；null = 顶层任务。只允许两级 */
+  parent_id: number | null;
+  /** 进度 0–100；有子任务时由子任务完成度决定 */
+  progress: number;
+  /** 预计耗时（分钟） */
+  estimate_minutes: number | null;
+  /** 累计专注分钟（只读） */
+  focus_minutes: number;
+  /** 子任务数 / 已完成子任务数（只读） */
+  child_total: number;
+  child_done: number;
+  /** 延期次数（只读） */
+  postpone_count: number;
   /** 挂着的标签，父在前子紧随 */
   tags: PlanTag[];
 }
+
+/** 一条任务的变更流水：延期 / 状态 / 进度 */
+export interface PlanEvent {
+  id: number;
+  plan_id: number;
+  kind: "postpone" | "status" | "progress";
+  from_value: string | null;
+  to_value: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export const PLAN_EVENT_LABEL: Record<PlanEvent["kind"], string> = {
+  postpone: "顺延截止日",
+  status: "状态变化",
+  progress: "调整进度",
+};
 
 /** 三个方向：配色在令牌里，这里只定义取值 */
 export type PlanTrack = "study" | "work" | "life";
@@ -285,13 +316,22 @@ export interface PlanStats {
   todo: number;
   doing: number;
   done: number;
+  cancelled: number;
   overdue: number;
   today_pending: number;
   week_pending: number;
 }
 
-/** all / today / week / overdue / done / todo / doing */
-export type PlanFilter = "all" | "today" | "week" | "overdue" | "done" | "todo" | "doing";
+/** all / today / week / overdue / done / cancelled / todo / doing */
+export type PlanFilter =
+  | "all"
+  | "today"
+  | "week"
+  | "overdue"
+  | "done"
+  | "cancelled"
+  | "todo"
+  | "doing";
 
 export interface PlanInput {
   title: string;
@@ -307,6 +347,14 @@ export interface PlanInput {
   goal_id?: number | null;
   /** 项目 id；0 表示摘掉，不传表示不改 */
   project_id?: number | null;
+  /** 父任务 id；挂了就是子任务（只允许两级） */
+  parent_id?: number | null;
+  /** 预计耗时（分钟）；0 表示清空 */
+  estimate_minutes?: number | null;
+  /** 进度 0–100；有子任务时后端会忽略 */
+  progress?: number | null;
+  /** 直接改状态 */
+  status?: PlanStatus | null;
 }
 
 export const PLAN_PRIORITY_LABEL: Record<number, string> = {
@@ -319,6 +367,7 @@ export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
   todo: "未开始",
   doing: "进行中",
   done: "已完成",
+  cancelled: "已取消",
 };
 
 // ============ 数据安全（0.2.0） ============
@@ -892,6 +941,14 @@ export const planUpdate = (input: PlanInput & { id: number }) =>
 export const planSetStatus = (id: number, status: PlanStatus) =>
   invoke<Plan>("plan_set_status", { id, status });
 export const planDelete = (id: number) => invoke<void>("plan_delete", { id });
+/** 顺延（或提前）截止日，顺便记一条带原因的流水 */
+export const planPostpone = (id: number, endDate: string, reason?: string | null) =>
+  invoke<Plan>("plan_postpone", { id, endDate, reason: reason ?? null });
+/** 手改进度；有子任务时会报错，因为进度由子任务决定 */
+export const planSetProgress = (id: number, progress: number) =>
+  invoke<Plan>("plan_set_progress", { id, progress });
+export const planEvents = (planId: number) =>
+  invoke<PlanEvent[]>("plan_events", { planId });
 export const planStats = () => invoke<PlanStats>("plan_stats");
 
 // ============ 计划标签（0.9.0） ============

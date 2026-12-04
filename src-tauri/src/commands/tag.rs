@@ -344,6 +344,7 @@ mod tests {
                 tags: Some(tags),
                 goal_id: None,
                 project_id: None,
+                ..Default::default()
             },
         )
         .unwrap()
@@ -419,6 +420,7 @@ mod tests {
                 tags: None,
                 goal_id: None,
                 project_id: None,
+                ..Default::default()
             },
         )
         .unwrap();

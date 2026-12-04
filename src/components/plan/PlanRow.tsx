@@ -1,4 +1,15 @@
-import { CheckCircle2, Circle, CircleDot, Play, Square, Trash2 } from "lucide-react";
+import {
+  CalendarClock,
+  CheckCircle2,
+  Circle,
+  CircleDot,
+  History,
+  ListPlus,
+  Play,
+  Square,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import { Button } from "../ui/Button";
 import {
   PLAN_PRIORITY_LABEL,
@@ -15,7 +26,7 @@ const PRIORITY_COLOR: Record<number, string> = {
   3: "var(--color-text-muted)",
 };
 
-/** 状态循环：未开始 → 进行中 → 已完成 → 未开始。 */
+/** 状态循环：未开始 → 进行中 → 已完成 → 未开始。取消不在循环里，只能在表单里显式选。 */
 export function nextStatus(status: PlanStatus): PlanStatus {
   if (status === "todo") return "doing";
   if (status === "doing") return "done";
@@ -44,12 +55,20 @@ interface Props {
   busy?: boolean;
   /** 列表里的序号，用于错峰入场；超过 6 行不再累加延迟。 */
   index?: number;
+  /** 子任务：缩进一级，不再提供「加子任务」 */
+  isChild?: boolean;
   onToggleDone: (plan: Plan) => void;
   onCycleStatus: (plan: Plan) => void;
   onEdit: (plan: Plan) => void;
   onDelete: (plan: Plan) => void;
   /** 把这条计划送进专注台并开始 */
   onFocus: (plan: Plan) => void;
+  /** 顺延截止日并记原因 */
+  onPostpone: (plan: Plan) => void;
+  /** 在这条任务下加一条子任务 */
+  onAddChild: (plan: Plan) => void;
+  /** 看这条任务的变更流水 */
+  onShowEvents: (plan: Plan) => void;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -59,24 +78,57 @@ const SOURCE_LABEL: Record<string, string> = {
   text: "文本导入",
 };
 
-/** 计划列表的一行：方向色条、标签、勾选完成、专注、编辑、删除。 */
+/** 分钟转人话：90 → 1 小时 30 分 */
+export function durationText(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} 分`;
+  return m === 0 ? `${h} 小时` : `${h} 小时 ${m} 分`;
+}
+
+/** 计划列表的一行：方向色条、进度、标签、勾选完成、专注、顺延、编辑、删除。 */
 export function PlanRow({
   plan,
   busy,
   index = 0,
+  isChild = false,
   onToggleDone,
   onCycleStatus,
   onEdit,
   onDelete,
   onFocus,
+  onPostpone,
+  onAddChild,
+  onShowEvents,
 }: Props) {
   const done = plan.status === "done";
-  const StatusIcon = done ? CheckCircle2 : plan.status === "doing" ? CircleDot : Circle;
-  const overdue = !done && plan.end_date < toDateString(new Date());
+  const cancelled = plan.status === "cancelled";
+  const finished = done || cancelled;
+  const StatusIcon = done
+    ? CheckCircle2
+    : cancelled
+      ? XCircle
+      : plan.status === "doing"
+        ? CircleDot
+        : Circle;
+  const today = toDateString(new Date());
+  const overdue = !finished && plan.end_date < today;
+  /** 逾期多少天：让数字说话，别让人自己数日历 */
+  const overdueDays = overdue
+    ? Math.round((new Date(today).getTime() - new Date(plan.end_date).getTime()) / 86400000)
+    : 0;
+  /** 进度：有子任务就看子任务完成度，没有就看自己填的 */
+  const progress =
+    plan.child_total > 0
+      ? Math.round((plan.child_done * 100) / plan.child_total)
+      : plan.progress;
+  const showProgress = !finished && (progress > 0 || plan.child_total > 0);
 
   return (
     <div
-      className="card stagger-item plan-row"
+      className={`card stagger-item plan-row${isChild ? " is-child" : ""}${
+        cancelled ? " is-cancelled" : ""
+      }`}
       data-track={plan.track}
       style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
     >
@@ -98,23 +150,62 @@ export function PlanRow({
           <div className="plan-row-body">
             <h3
               style={{
-                textDecoration: done ? "line-through" : "none",
-                opacity: done ? 0.65 : 1,
+                textDecoration: finished ? "line-through" : "none",
+                opacity: finished ? 0.65 : 1,
               }}
             >
-              <span className="plan-track-badge">{PLAN_TRACK_LABEL[plan.track]}</span>
+              {!isChild && <span className="plan-track-badge">{PLAN_TRACK_LABEL[plan.track]}</span>}
               {plan.title}
+              {plan.child_total > 0 && (
+                <span className="muted plan-child-count">
+                  {plan.child_done}/{plan.child_total}
+                </span>
+              )}
             </h3>
 
             <span className="muted plan-row-meta">
               <PriorityDot priority={plan.priority} />
               {planRange(plan.start_date, plan.end_date)}
-              {overdue && <span className="text-danger">逾期</span>}
+              {overdue && (
+                <span className="text-danger">
+                  逾期 {overdueDays > 0 ? `${overdueDays} 天` : "今天到期"}
+                </span>
+              )}
               <span>· {PLAN_STATUS_LABEL[plan.status]}</span>
+              {plan.estimate_minutes !== null && (
+                <span>· 预计 {durationText(plan.estimate_minutes)}</span>
+              )}
+              {plan.focus_minutes > 0 && (
+                <span>· 已专注 {durationText(plan.focus_minutes)}</span>
+              )}
+              {plan.postpone_count > 0 && (
+                <button
+                  type="button"
+                  className="plan-meta-link"
+                  onClick={() => onShowEvents(plan)}
+                  title="看顺延记录与原因"
+                >
+                  顺延 {plan.postpone_count} 次
+                </button>
+              )}
               {plan.source !== "manual" && (
                 <span>· {SOURCE_LABEL[plan.source] ?? plan.source}</span>
               )}
             </span>
+
+            {showProgress && (
+              <div
+                className="plan-progress"
+                role="progressbar"
+                aria-valuenow={progress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="完成进度"
+              >
+                <span className="plan-progress-fill" style={{ width: `${progress}%` }} />
+                <span className="plan-progress-num num">{progress}%</span>
+              </div>
+            )}
 
             {plan.tags.length > 0 && (
               <div className="plan-row-tags">
@@ -129,15 +220,32 @@ export function PlanRow({
         </div>
 
         <div className="plan-row-actions">
-          {!done && (
+          {!finished && (
             <Button variant="primary" onClick={() => onFocus(plan)} disabled={busy}>
               <Play size={15} aria-hidden />
               专注这条
             </Button>
           )}
+          {overdue && (
+            <Button variant="ghost" onClick={() => onPostpone(plan)} disabled={busy}>
+              <CalendarClock size={16} aria-hidden />
+              顺延
+            </Button>
+          )}
+          {!isChild && (
+            <Button variant="ghost" onClick={() => onAddChild(plan)} disabled={busy}>
+              <ListPlus size={16} aria-hidden />
+              子任务
+            </Button>
+          )}
+          {(plan.postpone_count > 0 || done) && (
+            <Button variant="ghost" onClick={() => onShowEvents(plan)} aria-label="变更记录">
+              <History size={16} aria-hidden />
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => onCycleStatus(plan)} disabled={busy}>
             <StatusIcon size={16} aria-hidden />
-            改为{PLAN_STATUS_LABEL[nextStatus(plan.status)]}
+            {cancelled ? "恢复" : `改为${PLAN_STATUS_LABEL[nextStatus(plan.status)]}`}
           </Button>
           <Button variant="ghost" onClick={() => onEdit(plan)}>
             编辑

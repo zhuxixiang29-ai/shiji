@@ -56,7 +56,7 @@ pub fn today_summary(db: State<Db>) -> CmdResult<TodaySummary> {
     }
     let plan_today_pending: i64 = conn.query_row(
         "SELECT COUNT(*) FROM Plan
-         WHERE deleted_at IS NULL AND status <> 'done'
+         WHERE deleted_at IS NULL AND status NOT IN ('done', 'cancelled')
            AND start_date <= ?1 AND end_date >= ?1",
         [&today_str],
         |r| r.get(0),
