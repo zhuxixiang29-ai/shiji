@@ -42,6 +42,30 @@ npm run lint:copy       # 按钮文案「动词+宾语」审阅
 cd src-tauri && cargo test   # SM-2、frontmatter、导入事务、日记/周报、备份恢复、复习、双同步
 ```
 
+## 界面自查截图
+
+改完 UI 想看一眼实际效果时，用 `npm run ui`，不必手动开窗口点来点去：
+
+```bash
+npm run ui                    # 截当前页
+npm run ui -- 周报            # 切到周报页再截（真实 Tauri 窗口，含真实数据）
+npm run ui -- 专注 /tmp/a.png # 指定输出路径
+npm run ui -- 今日 --browser  # 浏览器路线：只截版式，数据区会显示加载失败（正常）
+npm run ui -- --list          # 列出可用的页面名
+```
+
+实现要点（`scripts/ui/`）：
+
+- `bounds.swift` 取窗口矩形，`grab()` 用 `screencapture -R` 按矩形截图。
+  不要用 `-l<窗口号>`：窗口内容没刷新时它会返回旧帧，页面明明跳了截图还是上一页。
+- `pixel.swift` 读侧栏十行的亮度，判断哪一行真的被选中；点偏了就按行距（46pt）补点再截，
+  自带校准。返回 `x,y=lum:r,g,b`。
+- 合成点击需要「系统设置 → 隐私与安全性 → 辅助功能」里勾选 WorkBuddy，否则点击会被系统直接丢弃；
+  脚本检测 `AXIsProcessTrusted` 后会提前报错并打开该设置页。
+- 屏幕休眠时截到的是空白帧，十行都读不到选中色，脚本会 `caffeinate -u` 唤醒后重试。
+- cliclick 装在 `~/.local/bin/cliclick`（未走 Homebrew），arm64 未签名二进制需先 `codesign --force --sign -`，
+  否则系统会直接 SIGKILL。
+
 ## 结构
 
 ```
