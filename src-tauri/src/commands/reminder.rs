@@ -14,10 +14,12 @@
 
 use crate::dates::parse_day;
 use crate::db::{now_iso, AppError, CmdResult, Db};
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use std::time::Duration as StdDuration;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_notification::NotificationExt;
 
 /// 默认宽限：到点后 30 分钟内都算「准时」，避免一次 tick 没跑到就漏。
 pub const GRACE_MIN: i64 = 30;
@@ -580,8 +582,7 @@ pub fn due_at(
             match kind.as_str() {
                 "due" => "拾级 · 任务到期".into(),
                 "weekly" => "拾级 · 本周提醒".into(),
-                _ if plan_title.is_some() => "拾级 · 今日提醒".into(),
-                _ => "今日清单".into(),
+                _ => "拾级 · 今日提醒".into(),
             }
         });
         out.push(Fired {
@@ -614,6 +615,112 @@ pub fn mark_all_fired(db: &Db, items: Vec<FiredMark>) -> CmdResult<()> {
         mark_fired(&conn, it.reminder_id, &it.target)?;
     }
     Ok(())
+}
+
+// ---------- 运行期调度 ----------
+
+/// 一轮 tick 的结果。`missed` 只在启动首轮非空 —— 那一批合并成一条通知。
+#[derive(Debug, Default, Serialize, Clone)]
+pub struct TickOutcome {
+    /// 逐条发出的（到点，或运行期迟到的）
+    pub fired: Vec<Fired>,
+    /// 启动时补发的迟到提醒，合并成一条
+    pub missed: Vec<Fired>,
+}
+
+/// 一次 tick：算出该响的，**立即标记**，保证同一目标时刻只响一次。
+///
+/// `catch_up = true`（启动首轮）把迟到的单独拎出来合并；
+/// 运行中迟到的（休眠唤醒）仍然逐条发，因为这时通常只有一两条。
+pub fn tick_at(conn: &Connection, now: NaiveDateTime, catch_up: bool) -> CmdResult<TickOutcome> {
+    let all = due_at(conn, now, GRACE_MIN, LOOKBACK_MIN)?;
+    let (missed, fired) = if catch_up {
+        all.into_iter().partition::<Vec<_>, _>(|f| f.late)
+    } else {
+        (Vec::new(), all)
+    };
+    for f in fired.iter().chain(missed.iter()) {
+        mark_fired(conn, f.reminder_id, &f.target)?;
+    }
+    Ok(TickOutcome { fired, missed })
+}
+
+/// 补发通知的正文：最多列两条，长的截断。
+pub fn missed_body(items: &[Fired]) -> String {
+    let mut s = format!("{} 条提醒没赶上：", items.len());
+    let preview = items
+        .iter()
+        .take(2)
+        .map(|f| f.body.as_str())
+        .collect::<Vec<_>>()
+        .join("；");
+    s.push_str(&preview);
+    if items.len() > 2 {
+        s.push_str("…");
+    }
+    s
+}
+
+fn show(app: &AppHandle, title: &str, body: &str) {
+    if let Err(e) = app
+        .notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+    {
+        // 通知发不出去不影响应用内提示，记一行日志就够了
+        eprintln!("系统通知发送失败：{e}");
+    }
+}
+
+/// 发通知 + 广播给前端（应用内横幅用同一份数据，不各算一遍）。
+pub fn tick_and_notify(app: &AppHandle, catch_up: bool) {
+    let outcome = {
+        let db = app.state::<Db>();
+        let conn = match db.0.lock() {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("提醒调度拿不到数据库锁：{e}");
+                return;
+            }
+        };
+        match tick_at(&conn, chrono::Local::now().naive_local(), catch_up) {
+            Ok(o) => o,
+            Err(e) => {
+                eprintln!("提醒调度失败：{e}");
+                return;
+            }
+        }
+    };
+
+    if outcome.fired.is_empty() && outcome.missed.is_empty() {
+        return;
+    }
+    for f in &outcome.fired {
+        show(app, &f.title, &f.body);
+    }
+    if !outcome.missed.is_empty() {
+        show(app, "拾级 · 错过的提醒", &missed_body(&outcome.missed));
+    }
+    if let Err(e) = app.emit("reminder://fired", &outcome) {
+        eprintln!("提醒事件广播失败：{e}");
+    }
+}
+
+/// 调度线程：60 秒一轮，首轮做启动补发。
+///
+/// 放独立线程而不是前端定时器：切页面、最小化都不受影响，
+/// 也不占主线程的事件循环。应用关掉就停 —— 这是既定边界。
+pub fn start_scheduler(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut catch_up = true;
+        loop {
+            tick_and_notify(&app, catch_up);
+            catch_up = false;
+            std::thread::sleep(StdDuration::from_secs(60));
+        }
+    });
 }
 
 // ---------- 命令层 ----------
@@ -1053,6 +1160,68 @@ mod tests {
         // 全量里只剩内置那条「今日清单」
         assert_eq!(list_reminders(&db, None).unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tick_fires_then_marks_so_it_never_repeats() {
+        let (db, dir) = temp_db("tick");
+        daily(&db, "09:00", 0);
+        let conn = db.0.lock().unwrap();
+        let first = tick_at(&conn, at("2026-12-07T09:05"), false).unwrap();
+        assert_eq!(first.fired.len(), 1);
+        assert!(first.missed.is_empty());
+        let again = tick_at(&conn, at("2026-12-07T09:10"), false).unwrap();
+        assert!(again.fired.is_empty());
+        assert!(again.missed.is_empty());
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn startup_merges_late_into_one_batch() {
+        let (db, dir) = temp_db("tick-catchup");
+        daily(&db, "09:00", 0);
+        let conn = db.0.lock().unwrap();
+        // 12:00 才打开：不逐条响，合并成补发
+        let first = tick_at(&conn, at("2026-12-07T12:00"), true).unwrap();
+        assert!(first.fired.is_empty());
+        assert_eq!(first.missed.len(), 1);
+        let body = missed_body(&first.missed);
+        assert!(body.starts_with("1 条提醒没赶上："), "{body}");
+        // 第二轮（同一进程内 60 秒后）不会再把补发的那条翻出来
+        let second = tick_at(&conn, at("2026-12-07T12:01"), false).unwrap();
+        assert!(second.fired.is_empty() && second.missed.is_empty());
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn runtime_late_is_still_sent_one_by_one() {
+        let (db, dir) = temp_db("tick-late");
+        daily(&db, "09:00", 0);
+        let conn = db.0.lock().unwrap();
+        // 非启动轮：休眠唤醒后迟到的仍要发，不能吞掉
+        let o = tick_at(&conn, at("2026-12-07T12:00"), false).unwrap();
+        assert_eq!(o.fired.len(), 1);
+        assert!(o.fired[0].late);
+        assert!(o.missed.is_empty());
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn missed_body_lists_at_most_two() {
+        let mk = |body: &str| Fired {
+            reminder_id: 1,
+            plan_id: None,
+            title: "t".into(),
+            body: body.into(),
+            target: "2026-12-07T09:00".into(),
+            late: true,
+        };
+        let items = vec![mk("一"), mk("二"), mk("三")];
+        let body = missed_body(&items);
+        assert!(body.starts_with("3 条提醒没赶上：一；二…"), "{body}");
     }
 
     #[test]

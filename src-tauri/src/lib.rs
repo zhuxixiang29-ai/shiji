@@ -30,6 +30,8 @@ pub fn run() {
             }
             app.manage(db);
             app.manage(commands::vault_watch::VaultWatcher::default());
+            // 提醒调度：60 秒一轮，首轮补发错过的（只在应用运行时生效）
+            commands::reminder::start_scheduler(app.handle().clone());
             // 已配置笔记目录就直接开始监听；失败只记日志，不影响使用
             {
                 use tauri::Manager;
