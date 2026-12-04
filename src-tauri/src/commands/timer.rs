@@ -17,7 +17,8 @@ pub struct TimerRecord {
     pub plan_title: Option<String>,
     pub start_time: String,
     pub end_time: String,
-    pub duration: i64,
+    /// 分钟，允许小数（0.5 = 30 秒，方便跑短轮验证）
+    pub duration: f64,
     pub mode: String,
     pub note: Option<String>,
     pub created_at: String,
@@ -27,8 +28,8 @@ pub struct TimerRecord {
 pub struct TimerCreate {
     pub start_time: String,
     pub end_time: String,
-    /// 分钟
-    pub duration: i64,
+    /// 分钟，允许小数
+    pub duration: f64,
     /// focus / rest
     pub mode: String,
     pub plan_id: Option<i64>,
@@ -39,7 +40,7 @@ pub struct TimerCreate {
 #[derive(Debug, Serialize, Clone)]
 pub struct TimerDay {
     pub date: String,
-    pub minutes: i64,
+    pub minutes: f64,
     pub count: i64,
 }
 
@@ -49,20 +50,20 @@ pub struct TimerStats {
     pub from: String,
     pub to: String,
     pub focus_count: i64,
-    pub focus_minutes: i64,
+    pub focus_minutes: f64,
     pub rest_count: i64,
-    pub rest_minutes: i64,
+    pub rest_minutes: f64,
     pub days: Vec<TimerDay>,
 }
 
 /// 上限：单轮不超过 4 小时，超过多半是计时器忘了停。
-const MAX_MINUTES: i64 = 240;
+const MAX_MINUTES: f64 = 240.0;
 
 fn check(input: &TimerCreate) -> CmdResult<()> {
     if input.mode != "focus" && input.mode != "rest" {
         return Err(AppError("模式只能是 focus 或 rest".into()));
     }
-    if input.duration <= 0 {
+    if !(input.duration > 0.0) {
         return Err(AppError("时长必须大于 0 分钟".into()));
     }
     if input.duration > MAX_MINUTES {
@@ -234,15 +235,15 @@ pub fn stats(db: &Db, from: &str, to: &str) -> CmdResult<TimerStats> {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
-            r.get::<_, i64>(2)?,
+            r.get::<_, f64>(2)?,
             r.get::<_, i64>(3)?,
         ))
     })?;
 
     let mut focus_count = 0;
-    let mut focus_minutes = 0;
+    let mut focus_minutes = 0.0;
     let mut rest_count = 0;
-    let mut rest_minutes = 0;
+    let mut rest_minutes = 0.0;
     let mut days: Vec<TimerDay> = Vec::new();
     for row in rows {
         let (date, mode, minutes, count) = row?;
@@ -327,7 +328,7 @@ mod tests {
         TimerCreate {
             start_time: format!("{start}T09:00:00+08:00"),
             end_time: format!("{end}T09:{minutes:02}:00+08:00"),
-            duration: minutes,
+            duration: minutes as f64,
             mode: mode.into(),
             plan_id: None,
             note: None,
@@ -338,11 +339,35 @@ mod tests {
     fn create_keeps_fields_and_defaults_note_to_null() {
         let (db, dir) = temp_db("create");
         let r = create_record(&db, input("2026-12-03", "2026-12-03", 25, "focus")).unwrap();
-        assert_eq!(r.duration, 25);
+        assert_eq!(r.duration, 25.0);
         assert_eq!(r.mode, "focus");
         assert!(r.note.is_none());
         assert!(r.plan_id.is_none());
         assert!(r.start_time.starts_with("2026-12-03T09:00:00"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn accepts_fractional_minutes_and_sums_them() {
+        // 0.5 分钟（30 秒）用来跑短轮验证，存与聚合都不能被截成整数
+        let (db, dir) = temp_db("fraction");
+        let mut half = input("2026-12-03", "2026-12-03", 0, "focus");
+        half.duration = 0.5;
+        half.start_time = "2026-12-03T09:00:00+08:00".into();
+        half.end_time = "2026-12-03T09:00:30+08:00".into();
+        let r = create_record(&db, half).unwrap();
+        assert_eq!(r.duration, 0.5);
+
+        let mut another = input("2026-12-03", "2026-12-03", 0, "focus");
+        another.duration = 0.5;
+        another.start_time = "2026-12-03T10:00:00+08:00".into();
+        another.end_time = "2026-12-03T10:00:30+08:00".into();
+        create_record(&db, another).unwrap();
+
+        let s = stats(&db, "2026-12-03", "2026-12-03").unwrap();
+        assert_eq!(s.focus_count, 2);
+        assert_eq!(s.focus_minutes, 1.0);
+        assert_eq!(s.days[0].minutes, 1.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -352,9 +377,9 @@ mod tests {
         let mut bad = input("2026-12-03", "2026-12-03", 25, "nap");
         assert!(create_record(&db, bad.clone()).is_err());
         bad.mode = "focus".into();
-        bad.duration = 0;
+        bad.duration = 0.0;
         assert!(create_record(&db, bad.clone()).is_err());
-        bad.duration = 25;
+        bad.duration = 25.0;
         bad.end_time = "2026-12-02T09:00:00+08:00".into();
         assert!(create_record(&db, bad).is_err());
         let _ = std::fs::remove_dir_all(dir);
@@ -472,14 +497,14 @@ mod tests {
 
         let s = stats(&db, "2026-12-03", "2026-12-04").unwrap();
         assert_eq!(s.focus_count, 3);
-        assert_eq!(s.focus_minutes, 80);
+        assert_eq!(s.focus_minutes, 80.0);
         assert_eq!(s.rest_count, 1);
-        assert_eq!(s.rest_minutes, 5);
+        assert_eq!(s.rest_minutes, 5.0);
         assert_eq!(s.days.len(), 2);
         assert_eq!(s.days[0].date, "2026-12-03");
-        assert_eq!(s.days[0].minutes, 50);
+        assert_eq!(s.days[0].minutes, 50.0);
         assert_eq!(s.days[0].count, 2);
-        assert_eq!(s.days[1].minutes, 30);
+        assert_eq!(s.days[1].minutes, 30.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

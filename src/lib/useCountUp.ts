@@ -11,11 +11,14 @@ const prefersReduced = () =>
 export function useCountUp(target: number, duration = 600): number {
   const [shown, setShown] = useState(0);
   const from = useRef(0);
+  // 目标是 0.5 这种小数时保留一位，别滚成整数后看不出区别
+  const places = Number.isInteger(target) ? 0 : 1;
+  const round = (v: number) => Math.round(v * 10 ** places) / 10 ** places;
 
   useEffect(() => {
     if (prefersReduced()) {
       from.current = target;
-      setShown(target);
+      setShown(round(target));
       return;
     }
     const begin = from.current;
@@ -25,7 +28,7 @@ export function useCountUp(target: number, duration = 600): number {
     const step = (t: number) => {
       const p = Math.min(1, (t - start) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
-      setShown(Math.round(begin + (target - begin) * eased));
+      setShown(round(begin + (target - begin) * eased));
       if (p < 1) {
         raf = requestAnimationFrame(step);
       } else {
@@ -35,6 +38,7 @@ export function useCountUp(target: number, duration = 600): number {
 
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, duration]);
 
   return shown;

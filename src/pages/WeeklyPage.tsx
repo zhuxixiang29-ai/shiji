@@ -9,6 +9,7 @@ import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { AiInsightCard } from "../components/weekly/AiInsightCard";
 import { mondayOf, prettyDate, prettyWeek, shiftDate, toDateString } from "../lib/date";
+import { fmtMinutes } from "../lib/format";
 import {
   PLAN_PRIORITY_LABEL,
   PlanWeekStats,
@@ -399,7 +400,7 @@ export default function WeeklyPage() {
                         />
                       </div>
                       <span className="muted num" style={{ minWidth: "5em", textAlign: "right" }}>
-                        {d.minutes} 分钟
+                        {fmtMinutes(d.minutes)} 分钟
                       </span>
                     </div>
                   ))}

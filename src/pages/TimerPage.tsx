@@ -6,11 +6,18 @@ import { Card } from "../components/ui/Card";
 import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorState } from "../components/ui/ErrorState";
-import { usePomodoro } from "../components/timer/usePomodoro";
+import {
+  FOCUS_RANGE,
+  REST_RANGE,
+  clampMinutes,
+  usePomodoro,
+} from "../components/timer/usePomodoro";
 import { clockOf, mondayOf, shiftDate, toDateString } from "../lib/date";
+import { fmtMinutes } from "../lib/format";
 import {
   Plan,
   TIMER_MODE_LABEL,
+  TimerMode,
   TimerRecord,
   TimerStats,
   planList,
@@ -27,6 +34,71 @@ function mmss(ms: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${`${m}`.padStart(2, "0")}:${`${s}`.padStart(2, "0")}`;
+}
+
+interface MinutesFieldProps {
+  which: TimerMode;
+  label: string;
+  value: number;
+  disabled: boolean;
+  onCommit: (value: number) => void;
+}
+
+/**
+ * 时长输入。编辑期间走本地草稿字符串，失焦或回车才校验提交。
+ *
+ * 直接绑 number 的话，「删掉 25 里的 1」会变成空串→0→被夹回最小值，
+ * 「输入 0.5」在打到 0 的那一刻就被夹成 1，光标永远停在原地。
+ * 所以这里允许草稿为空或形如 0. 的中间态，只拦非数字字符。
+ */
+function MinutesField({ which, label, value, disabled, onCommit }: MinutesFieldProps) {
+  const range = which === "focus" ? FOCUS_RANGE : REST_RANGE;
+  const [draft, setDraft] = useState(() => String(value));
+
+  // 外部变化（切模式、重置、别处改设置）同步回草稿
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const n = Number(draft);
+    if (draft.trim() === "" || !Number.isFinite(n) || n <= 0) {
+      setDraft(String(value)); // 空或非法就退回原值，不改动用户的设置
+      return;
+    }
+    const v = clampMinutes(which, n);
+    setDraft(String(v));
+    if (v !== value) onCommit(v);
+  };
+
+  return (
+    <label style={{ display: "grid", gap: "var(--space-1)", width: "8em" }}>
+      <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
+        {label}
+      </span>
+      <input
+        className="input num"
+        type="text"
+        inputMode="decimal"
+        value={draft}
+        disabled={disabled}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (/^\d*\.?\d?$/.test(next)) setDraft(next); // 数字 + 至多一位小数
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setDraft(String(value));
+            e.currentTarget.blur();
+          }
+        }}
+        aria-label={`${label}，${range.min} 到 ${range.max}，可填一位小数`}
+        style={{ width: "100%" }}
+      />
+    </label>
+  );
 }
 
 /**
@@ -149,7 +221,7 @@ export default function TimerPage() {
         <h2 className="riso-title">专注</h2>
         <span className="muted">
           今日 <span className="num">{stats?.focus_count ?? 0}</span> 个番茄 ·{" "}
-          <span className="num">{stats?.focus_minutes ?? 0}</span> 分钟 · 一轮结束手动开下一轮
+          <span className="num">{fmtMinutes(stats?.focus_minutes)}</span> 分钟 · 一轮结束手动开下一轮
         </span>
       </header>
 
@@ -212,9 +284,10 @@ export default function TimerPage() {
               >
                 {mmss(timer.remainingMs)}
               </div>
-              <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-                {statusText} · <span className="num">{Math.round(timer.progress * 100)}%</span>
-              </p>
+              <p className="timer-status">{statusText}</p>
+              <span className="timer-percent num" aria-label="本轮进度">
+                {Math.round(timer.progress * 100)}%
+              </span>
             </div>
           </div>
 
@@ -294,37 +367,25 @@ export default function TimerPage() {
             )}
 
             <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }}>
-              <label style={{ display: "grid", gap: "var(--space-1)", width: "8em" }}>
-                <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-                  专注时长（分钟）
-                </span>
-                <input
-                  className="input num"
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={timer.focusMinutes}
-                  disabled={locked}
-                  onChange={(e) => timer.setMinutes("focus", Number(e.target.value))}
-                  aria-label="专注时长分钟数"
-                />
-              </label>
-              <label style={{ display: "grid", gap: "var(--space-1)", width: "8em" }}>
-                <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-                  休息时长（分钟）
-                </span>
-                <input
-                  className="input num"
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={timer.restMinutes}
-                  disabled={locked}
-                  onChange={(e) => timer.setMinutes("rest", Number(e.target.value))}
-                  aria-label="休息时长分钟数"
-                />
-              </label>
+              <MinutesField
+                which="focus"
+                label="专注时长（分钟）"
+                value={timer.focusMinutes}
+                disabled={locked}
+                onCommit={(v) => timer.setMinutes("focus", v)}
+              />
+              <MinutesField
+                which="rest"
+                label="休息时长（分钟）"
+                value={timer.restMinutes}
+                disabled={locked}
+                onCommit={(v) => timer.setMinutes("rest", v)}
+              />
             </div>
+
+            <p className="muted" style={{ fontSize: "var(--font-size-xs)" }}>
+              可以填小数：<span className="num">0.5</span> 就是 30 秒，跑短轮验证时不用等满一轮。
+            </p>
 
             {locked && (
               <p className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
@@ -346,7 +407,7 @@ export default function TimerPage() {
             </div>
             <p style={{ marginTop: "var(--space-2)" }}>
               {clockOf(timer.lastSaved.start_time)} – {clockOf(timer.lastSaved.end_time)} ·{" "}
-              <span className="num">{timer.lastSaved.duration}</span> 分钟 ·{" "}
+              <span className="num">{fmtMinutes(timer.lastSaved.duration)}</span> 分钟 ·{" "}
               {TIMER_MODE_LABEL[timer.lastSaved.mode]}
               {timer.lastSaved.plan_title ? ` · ${timer.lastSaved.plan_title}` : " · 没绑任务"}
             </p>
@@ -361,7 +422,7 @@ export default function TimerPage() {
             <div>
               <h3>专注记录</h3>
               <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
-                本周 <span className="num">{weekStats?.focus_minutes ?? 0}</span> 分钟 ·{" "}
+                本周 <span className="num">{fmtMinutes(weekStats?.focus_minutes)}</span> 分钟 ·{" "}
                 <span className="num">{weekStats?.focus_count ?? 0}</span> 个番茄
               </span>
             </div>
@@ -404,7 +465,7 @@ export default function TimerPage() {
                     </span>
                     <span className="badge">{TIMER_MODE_LABEL[r.mode]}</span>
                     <span className="num" style={{ fontSize: "var(--font-size-sm)" }}>
-                      {r.duration} 分钟
+                      {fmtMinutes(r.duration)} 分钟
                     </span>
                     <span className="muted" style={{ fontSize: "var(--font-size-sm)" }}>
                       {r.plan_title ?? "自由专注"}
@@ -452,7 +513,7 @@ export default function TimerPage() {
       >
         <p>
           {pendingDelete
-            ? `${clockOf(pendingDelete.start_time)} 开始的 ${pendingDelete.duration} 分钟${
+            ? `${clockOf(pendingDelete.start_time)} 开始的 ${fmtMinutes(pendingDelete.duration)} 分钟${
                 TIMER_MODE_LABEL[pendingDelete.mode]
               }会被移入回收站，30 天内可恢复。`
             : ""}

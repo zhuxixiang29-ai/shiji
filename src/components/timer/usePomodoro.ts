@@ -15,14 +15,26 @@ export type TimerStatus = "idle" | "running" | "paused" | "done";
 const PREF_FOCUS = "shiji.timer.focus";
 const PREF_REST = "shiji.timer.rest";
 
-function readPref(key: string, fallback: number, min: number, max: number): number {
-  const raw = Number(localStorage.getItem(key));
-  if (!Number.isFinite(raw) || raw <= 0) return fallback;
-  return Math.min(max, Math.max(min, Math.round(raw)));
+/** 时长范围：允许 0.5（30 秒）起步，方便跑短轮验证，不必等满 25 分钟 */
+export const FOCUS_RANGE = { min: 0.5, max: 120 } as const;
+export const REST_RANGE = { min: 0.5, max: 60 } as const;
+
+/** 夹到合法区间，并收敛到 0.1 分钟精度，避免存进 0.30000000000000004 */
+export function clampMinutes(which: TimerMode, value: number): number {
+  const { min, max } = which === "focus" ? FOCUS_RANGE : REST_RANGE;
+  if (!Number.isFinite(value)) return min;
+  const v = Math.round(value * 10) / 10;
+  return Math.min(max, Math.max(min, v));
 }
 
-let focusMinutes = readPref(PREF_FOCUS, 25, 1, 120);
-let restMinutes = readPref(PREF_REST, 5, 1, 60);
+function readPref(key: string, fallback: number, which: TimerMode): number {
+  const raw = Number(localStorage.getItem(key));
+  if (!Number.isFinite(raw) || raw <= 0) return fallback;
+  return clampMinutes(which, raw); // 旧版本存的是整数，这里兼容
+}
+
+let focusMinutes = readPref(PREF_FOCUS, 25, "focus");
+let restMinutes = readPref(PREF_REST, 5, "rest");
 
 let mode: TimerMode = "focus";
 let status: TimerStatus = "idle";
@@ -175,7 +187,7 @@ export function switchMode(next: TimerMode): void {
 }
 
 export function setMinutes(which: TimerMode, value: number): void {
-  const v = which === "focus" ? Math.min(120, Math.max(1, value || 1)) : Math.min(60, Math.max(1, value || 1));
+  const v = clampMinutes(which, value);
   if (which === "focus") {
     focusMinutes = v;
     localStorage.setItem(PREF_FOCUS, String(v));

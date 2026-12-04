@@ -707,7 +707,8 @@ time {
 /* 番茄钟：大字走 Token，不写死像素；数字等宽避免跳动 */
 .timer-display {
   font-family: var(--font-title);
-  font-size: calc(var(--font-size-xxl) * 2);
+  /* 环内可用的横向只有 183px，60px 时 "00:00" 会压到环线，收到约 49px 正好留白 */
+  font-size: calc(var(--font-size-xxl) * 1.65);
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.03em;
@@ -854,6 +855,25 @@ time {
   display: grid;
   justify-items: center;
   gap: var(--space-1);
+  /* 限制在环内：状态文案长起来会横向溢出圆框，这里靠定宽换行收住 */
+  width: 156px;
+  text-align: center;
+}
+
+.timer-status {
+  margin: 0;
+  max-width: 100%;
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  text-wrap: balance;
+}
+
+.timer-percent {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--chapter, var(--color-accent));
+  line-height: 1.2;
 }
 
 /* 滚动条：细、随主题 */
