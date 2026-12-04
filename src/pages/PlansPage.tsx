@@ -22,9 +22,11 @@ import {
   Plan,
   PlanFilter,
   PlanInput,
+  PlanReminderDraft,
   PlanStats,
   PlanTag,
   PlanTrack,
+  Reminder,
   planCreate,
   planDelete,
   planList,
@@ -35,6 +37,9 @@ import {
   planUpdate,
   goalList,
   pathList,
+  reminderDelete,
+  reminderList,
+  reminderSave,
   tagList,
 } from "../lib/ipc";
 import { weekGroupLabel } from "../lib/date";
@@ -77,6 +82,8 @@ export default function PlansPage() {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [projects, setProjects] = useState<Path[]>([]);
   const [unlinkedTotal, setUnlinkedTotal] = useState(0);
+  /** plan_id → 提醒：列表行上要显示铃铛与提醒时间 */
+  const [reminders, setReminders] = useState<Map<number, Reminder>>(new Map());
   const [attachOpen, setAttachOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -111,6 +118,18 @@ export default function PlansPage() {
     setGoals(g.filter((x) => x.status !== "dropped"));
     setProjects(p);
     setUnlinkedTotal(u.total);
+  }, []);
+
+  /** 提醒取不到不该挡住计划页本身，静默降级成没有铃铛 */
+  const reloadReminders = useCallback(async () => {
+    try {
+      const list = await reminderList();
+      const map = new Map<number, Reminder>();
+      for (const r of list) if (r.plan_id !== null) map.set(r.plan_id, r);
+      setReminders(map);
+    } catch {
+      setReminders(new Map());
+    }
   }, []);
 
   const load = useCallback(async () => {
@@ -156,7 +175,8 @@ export default function PlansPage() {
   useEffect(() => {
     void reloadTags();
     void reloadLinks();
-  }, [reloadTags, reloadLinks]);
+    void reloadReminders();
+  }, [reloadTags, reloadLinks, reloadReminders]);
 
   // 树：子任务挂到父任务下面。父任务被筛掉（或已删）时，子任务当顶层显示，
   // 不能因为筛选条件把一条任务藏起来 —— 看不见的待办最容易被忘掉。
@@ -187,15 +207,33 @@ export default function PlansPage() {
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [tree]);
 
-  const submit = async (value: PlanInput) => {
+  /** 保存任务后同步它的提醒：null = 不要提醒（有就删掉） */
+  const applyReminder = async (planId: number, draft: PlanReminderDraft | null) => {
+    const existing = reminders.get(planId) ?? null;
+    if (!draft) {
+      if (existing) await reminderDelete(existing.id);
+      return;
+    }
+    await reminderSave({
+      id: draft.id ?? existing?.id ?? null,
+      plan_id: planId,
+      kind: draft.kind,
+      at_time: draft.at_time,
+      lead_min: draft.lead_min,
+    });
+  };
+
+  const submit = async (value: PlanInput, draft: PlanReminderDraft | null) => {
     setBusy(true);
     try {
-      if (editing) await planUpdate({ ...value, id: editing.id });
-      else await planCreate(value);
+      const saved = editing
+        ? await planUpdate({ ...value, id: editing.id })
+        : await planCreate(value);
+      await applyReminder(saved.id, draft);
       setFormOpen(false);
       setEditing(null);
       setParentForNew(null);
-      await Promise.all([load(), reloadTags(), reloadLinks()]);
+      await Promise.all([load(), reloadTags(), reloadLinks(), reloadReminders()]);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -221,7 +259,7 @@ export default function PlansPage() {
     try {
       await planDelete(pendingDelete.id);
       setPendingDelete(null);
-      await load();
+      await Promise.all([load(), reloadReminders()]);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -459,6 +497,7 @@ export default function PlansPage() {
                   index={i}
                   plan={p}
                   busy={busy}
+                  reminder={reminders.get(p.id) ?? null}
                   onToggleDone={(plan) =>
                     void setStatus(plan, plan.status === "done" ? "todo" : "done")
                   }
@@ -481,6 +520,7 @@ export default function PlansPage() {
                     index={ci}
                     plan={child}
                     busy={busy}
+                    reminder={reminders.get(child.id) ?? null}
                     onToggleDone={(plan) =>
                       void setStatus(plan, plan.status === "done" ? "todo" : "done")
                     }
@@ -511,13 +551,14 @@ export default function PlansPage() {
         goals={goals}
         projects={projects}
         parent={parentForNew}
+        reminder={editing ? reminders.get(editing.id) ?? null : null}
         onTagsReload={reloadTags}
         onClose={() => {
           setFormOpen(false);
           setEditing(null);
           setParentForNew(null);
         }}
-        onSubmit={(value) => void submit(value)}
+        onSubmit={(value, reminder) => void submit(value, reminder)}
       />
 
       <AttachPlansDialog

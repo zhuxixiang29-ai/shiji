@@ -11,7 +11,7 @@ import { TrashPanel } from "../components/settings/TrashPanel";
 import { NoteLinkList } from "../components/settings/NoteLinkList";
 import { VaultWatchPanel } from "../components/settings/VaultWatchPanel";
 import { AIToggle } from "../components/settings/AIToggle";
-import { NotificationPermissionButton } from "../components/settings/NotificationPermissionButton";
+import { ReminderPanel } from "../components/settings/ReminderPanel";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { vaultRescan, vaultStatus, VaultStatus, learningGuideImport } from "../lib/ipc";
@@ -238,12 +238,12 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <h3>通知</h3>
+        <h3>提醒</h3>
         <p className="muted" style={{ marginTop: "var(--space-1)", fontSize: "var(--font-size-sm)" }}>
-          到期复习会推送桌面提醒；未授权时在应用内提示
+          任务到期提醒、每天固定的「今日清单」，以及桌面通知权限都在这里管
         </p>
         <div style={{ marginTop: "var(--space-3)" }}>
-          <NotificationPermissionButton />
+          <ReminderPanel />
         </div>
       </Card>
     </div>

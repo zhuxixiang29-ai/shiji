@@ -13,7 +13,7 @@
 //!   否则重装/久未打开会被一堆两天前的提醒淹没。
 
 use crate::dates::parse_day;
-use crate::db::{now_iso, AppError, CmdResult, Db};
+use crate::db::{now_iso, setting_get, AppError, CmdResult, Db};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -632,6 +632,15 @@ pub struct TickOutcome {
 ///
 /// `catch_up = true`（启动首轮）把迟到的单独拎出来合并；
 /// 运行中迟到的（休眠唤醒）仍然逐条发，因为这时通常只有一两条。
+/// 全局暂停开关的 Setting 键：`1` = 暂停。放在这里而不是 Reminder 表里，
+/// 是因为它是「所有提醒」的总闸，不属于任何一条提醒。
+pub const PAUSED_KEY: &str = "reminder:paused";
+
+pub fn is_paused(conn: &Connection) -> bool {
+    matches!(setting_get(conn, PAUSED_KEY), Ok(Some(v)) if v == "1")
+}
+
+/// 一次 tick 会算出该响的提醒，并**立即标记** `last_fired_at`，所以同一时刻绝不会响第二遍。
 pub fn tick_at(conn: &Connection, now: NaiveDateTime, catch_up: bool) -> CmdResult<TickOutcome> {
     let all = due_at(conn, now, GRACE_MIN, LOOKBACK_MIN)?;
     let (missed, fired) = if catch_up {
@@ -685,6 +694,10 @@ pub fn tick_and_notify(app: &AppHandle, catch_up: bool) {
                 return;
             }
         };
+        // 总闸关着就整轮跳过：不响也不标记，恢复后按回看窗口照常补
+        if is_paused(&conn) {
+            return;
+        }
         match tick_at(&conn, chrono::Local::now().naive_local(), catch_up) {
             Ok(o) => o,
             Err(e) => {
@@ -1222,6 +1235,28 @@ mod tests {
         let items = vec![mk("一"), mk("二"), mk("三")];
         let body = missed_body(&items);
         assert!(body.starts_with("3 条提醒没赶上：一；二…"), "{body}");
+    }
+
+    #[test]
+    fn paused_switch_is_read_from_setting() {
+        let (db, dir) = temp_db("paused");
+        let conn = db.0.lock().unwrap();
+        // 没设过 = 不暂停，老库直接升级也不会静音
+        assert!(!is_paused(&conn));
+        conn.execute(
+            "INSERT INTO Setting(key, value) VALUES(?1, '0')
+             ON CONFLICT(key) DO UPDATE SET value = '0'",
+            [PAUSED_KEY],
+        )
+        .unwrap();
+        assert!(!is_paused(&conn));
+        crate::db::setting_set(&conn, PAUSED_KEY, "1").unwrap();
+        assert!(is_paused(&conn));
+        // 坏值一律当「没暂停」，宁可多响一声也不能悄悄静音
+        crate::db::setting_set(&conn, PAUSED_KEY, "yes").unwrap();
+        assert!(!is_paused(&conn));
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

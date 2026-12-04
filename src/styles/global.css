@@ -2850,3 +2850,172 @@ time {
     justify-content: flex-end;
   }
 }
+
+/* ===== 提醒（0.12.0） =====
+   计划表单里的快捷片 + 设置页的提醒清单。
+   关闭态一律降低对比度而不换色，深色模式自动跟着走。 */
+
+.reminder-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sunken);
+}
+
+.reminder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.reminder-head .plan-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.reminder-off-note {
+  font-size: var(--font-size-sm);
+  color: var(--color-warning, var(--color-text-muted));
+}
+
+.reminder-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.reminder-chip {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.reminder-chip:hover {
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border-default));
+}
+
+.reminder-chip.is-active {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  color: var(--color-accent);
+}
+
+/* 时间输入自带时钟按钮，宽度比 select 窄，拉齐两列 */
+.reminder-block input[type="time"] {
+  width: 100%;
+}
+
+.reminder-hint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+/* 列表行上的铃铛 */
+.reminder-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.reminder-meta.is-off {
+  color: var(--color-text-muted);
+  opacity: 0.7;
+}
+
+/* 设置页 */
+.reminder-row-tight {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.reminder-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.reminder-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg-raised);
+}
+
+.reminder-item + .reminder-item {
+  border-top: 1px solid var(--color-border-default);
+}
+
+.reminder-item.is-off {
+  background: var(--color-bg-sunken);
+}
+
+.reminder-item.is-off .reminder-item-title,
+.reminder-item.is-off .reminder-item-when {
+  opacity: 0.6;
+}
+
+.reminder-item-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-raised);
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.reminder-item.is-off .reminder-item-toggle {
+  color: var(--color-text-muted);
+}
+
+.reminder-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reminder-item-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder-item-tag {
+  flex: 0 0 auto;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-sunken);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs, 0.75rem);
+}
+
+.reminder-item-when {
+  font-size: var(--font-size-sm);
+}

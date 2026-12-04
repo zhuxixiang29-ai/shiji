@@ -10,7 +10,7 @@ export function NotificationPermissionButton() {
 
   const request = async () => {
     setBusy(true);
-    const r = await notify("拾级 · 提醒测试", "桌面通知可用了，到期复习会在这里提醒你");
+    const r = await notify("拾级 · 提醒测试", "桌面通知可用了，提醒到点会出现在这里");
     setResult(
       r === "sent"
         ? "通知已发送"
@@ -25,7 +25,7 @@ export function NotificationPermissionButton() {
     <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
       <Button onClick={request} disabled={busy}>
         <Bell size={16} aria-hidden />
-        开启桌面提醒
+        发一条测试通知
       </Button>
       {result && (
         <span className={result === "通知已发送" ? "text-success" : "muted"} style={{ fontSize: "var(--font-size-sm)" }}>

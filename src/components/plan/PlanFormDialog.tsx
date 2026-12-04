@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Bell, BellOff } from "lucide-react";
 import { Dialog } from "../ui/Dialog";
 import { Button } from "../ui/Button";
 import { TagInput } from "./TagInput";
@@ -11,9 +12,12 @@ import {
   Plan,
   PlanInput,
   PlanPriority,
+  PlanReminderDraft,
   PlanStatus,
   PlanTag,
   PlanTrack,
+  Reminder,
+  ReminderKind,
 } from "../../lib/ipc";
 import { toDateString } from "../../lib/date";
 
@@ -29,9 +33,12 @@ interface Props {
   projects: Path[];
   /** 正在给哪条任务加子任务；为空就是普通新建 */
   parent?: Plan | null;
+  /** 这条任务已有的提醒；没有就是不提醒 */
+  reminder?: Reminder | null;
   onTagsReload: () => Promise<void> | void;
   onClose: () => void;
-  onSubmit: (value: PlanInput) => void;
+  /** 第二个参数为 null 表示「不要提醒」（已有的话由调用方删掉） */
+  onSubmit: (value: PlanInput, reminder: PlanReminderDraft | null) => void;
 }
 
 const PRIORITIES: { value: PlanPriority; label: string; hint: string }[] = [
@@ -42,6 +49,29 @@ const PRIORITIES: { value: PlanPriority; label: string; hint: string }[] = [
 
 const TRACKS: PlanTrack[] = ["study", "work", "life"];
 
+/** 提醒的快捷项：都是「会重复」的写法，避免让人以为只响一次 */
+const REMINDER_PRESETS: {
+  key: string;
+  label: string;
+  kind: ReminderKind | "off";
+  at_time: string;
+  lead_min: number;
+}[] = [
+  { key: "off", label: "不提醒", kind: "off", at_time: "09:00", lead_min: 0 },
+  { key: "morning", label: "每天 09:00", kind: "daily", at_time: "09:00", lead_min: 0 },
+  { key: "evening", label: "每天 20:00", kind: "daily", at_time: "20:00", lead_min: 0 },
+  { key: "due1d", label: "到期前 1 天", kind: "due", at_time: "09:00", lead_min: 1440 },
+];
+
+const LEADS: { value: number; label: string }[] = [
+  { value: 0, label: "到点提醒" },
+  { value: 60, label: "提前 1 小时" },
+  { value: 120, label: "提前 2 小时" },
+  { value: 1440, label: "提前 1 天" },
+  { value: 2880, label: "提前 2 天" },
+  { value: 10080, label: "提前 7 天" },
+];
+
 /** 新建 / 编辑计划：标题必填，方向必选，标签可留空。 */
 export function PlanFormDialog({
   open,
@@ -51,6 +81,7 @@ export function PlanFormDialog({
   goals,
   projects,
   parent,
+  reminder,
   onTagsReload,
   onClose,
   onSubmit,
@@ -68,6 +99,10 @@ export function PlanFormDialog({
   const [estimate, setEstimate] = useState("");
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<PlanStatus>("todo");
+  /** 提醒：off 表示这条任务不要提醒 */
+  const [reminderKind, setReminderKind] = useState<ReminderKind | "off">("off");
+  const [reminderTime, setReminderTime] = useState("09:00");
+  const [reminderLead, setReminderLead] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   /** 有子任务时进度由子任务算，这里只展示不许改 */
@@ -93,8 +128,12 @@ export function PlanFormDialog({
     setEstimate(initial?.estimate_minutes ? String(initial.estimate_minutes) : "");
     setProgress(initial?.progress ?? 0);
     setStatus(initial?.status ?? "todo");
+    // 已有提醒就回填；新建默认不提醒 —— 别凭空给用户的每一条任务加铃铛
+    setReminderKind(reminder?.kind ?? "off");
+    setReminderTime(reminder?.at_time ?? "09:00");
+    setReminderLead(reminder?.lead_min ?? 0);
     setError(null);
-  }, [open, initial, parent]);
+  }, [open, initial, parent, reminder]);
 
   // 截止日期跟着开始日期走：只在用户没手动改过时联动
   const changeStart = (value: string) => {
@@ -115,6 +154,10 @@ export function PlanFormDialog({
     }
     if (endDate < startDate) {
       setError("截止日期不能早于开始日期");
+      return;
+    }
+    if (reminderKind !== "off" && !/^\d{1,2}:\d{2}$/.test(reminderTime)) {
+      setError("提醒时间请填成 09:00 这样");
       return;
     }
     const minutes = estimate.trim() === "" ? 0 : Number(estimate);
@@ -139,7 +182,14 @@ export function PlanFormDialog({
       estimate_minutes: minutes,
       progress: progressLocked ? null : progress,
       status,
-    });
+    }, reminderKind === "off"
+      ? null
+      : {
+          id: reminder?.id ?? null,
+          kind: reminderKind,
+          at_time: reminderTime,
+          lead_min: reminderLead,
+        });
   };
 
   return (
@@ -332,6 +382,89 @@ export function PlanFormDialog({
               ))}
             </select>
           </label>
+        </div>
+
+        <div className="reminder-block">
+          <div className="reminder-head">
+            <span className="muted plan-field-label">
+              {reminderKind === "off" ? (
+                <BellOff size={14} aria-hidden />
+              ) : (
+                <Bell size={14} aria-hidden />
+              )}
+              提醒
+            </span>
+            {reminder && !reminder.enabled && (
+              <span className="reminder-off-note">这条提醒现在关着，保存后会照原样关着</span>
+            )}
+          </div>
+
+          <div className="reminder-presets" role="group" aria-label="提醒快捷设置">
+            {REMINDER_PRESETS.map((p) => {
+              const active =
+                p.kind === "off"
+                  ? reminderKind === "off"
+                  : reminderKind === p.kind &&
+                    reminderTime === p.at_time &&
+                    reminderLead === p.lead_min;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  className={active ? "reminder-chip is-active" : "reminder-chip"}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setReminderKind(p.kind);
+                    setReminderTime(p.at_time);
+                    setReminderLead(p.lead_min);
+                  }}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {reminderKind !== "off" && (
+            <div className="plan-date-row">
+              <label>
+                <span className="muted plan-field-label">
+                  {reminderKind === "due" ? "到期日当天几点" : "每天几点"}
+                </span>
+                <input
+                  className="input"
+                  type="time"
+                  value={reminderTime}
+                  onChange={(e) => setReminderTime(e.target.value)}
+                />
+              </label>
+              {reminderKind === "due" && (
+                <label>
+                  <span className="muted plan-field-label">提前量</span>
+                  <select
+                    className="select"
+                    value={reminderLead}
+                    onChange={(e) => setReminderLead(Number(e.target.value))}
+                  >
+                    {LEADS.map((l) => (
+                      <option key={l.value} value={l.value}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+
+          <p className="muted reminder-hint">
+            {reminderKind === "off"
+              ? "不提醒。需要时随时回来打开，改动跟着这条任务走。"
+              : reminderKind === "due"
+                ? `到期日 ${endDate || "截止日"} ${reminderTime} 往前推提前量，就是实际响的时候；完成或取消后不再提醒。`
+                : `每天 ${reminderTime} 提醒一次，做完或取消这条任务后自动停。`}
+            {reminderKind !== "off" && " 只在拾级开着的时候响，错过的会在下次打开时补。"}
+          </p>
         </div>
 
         <label>

@@ -983,6 +983,63 @@ export const planEvents = (planId: number) =>
   invoke<PlanEvent[]>("plan_events", { planId });
 export const planStats = () => invoke<PlanStats>("plan_stats");
 
+// ============ 提醒（0.12.0） ============
+
+/** due = 到期前（按截止日 + 提前量）；daily = 每天；weekly = 每周几 */
+export type ReminderKind = "due" | "daily" | "weekly";
+
+export interface Reminder {
+  id: number;
+  plan_id: number | null;
+  goal_id: number | null;
+  /** 挂的任务标题；任务删了就为空 */
+  plan_title: string | null;
+  kind: ReminderKind;
+  /** HH:MM */
+  at_time: string;
+  /** '1,3,5'（1 = 周一）；null = 每天 */
+  weekdays: string | null;
+  /** 提前多少分钟，只对 due 有意义 */
+  lead_min: number;
+  title: string | null;
+  /** 后端拼好的一句话，前端直接显示 */
+  display: string;
+  enabled: boolean;
+  /** 内置「今日清单」：可关闭、不可删 */
+  builtin: boolean;
+  last_fired_at: string | null;
+  created_at: string;
+}
+
+export interface ReminderInput {
+  id?: number | null;
+  plan_id?: number | null;
+  goal_id?: number | null;
+  kind?: ReminderKind;
+  at_time?: string;
+  weekdays?: string | null;
+  lead_min?: number;
+  title?: string | null;
+  enabled?: boolean;
+}
+
+/** 计划表单里编辑的那一小块：只关心「什么时候叫我」 */
+export interface PlanReminderDraft {
+  /** 已有提醒的 id；新建时为 null */
+  id: number | null;
+  kind: ReminderKind;
+  at_time: string;
+  lead_min: number;
+}
+
+export const reminderList = (planId?: number | null) =>
+  invoke<Reminder[]>("reminder_list", { planId: planId ?? null });
+export const reminderSave = (input: ReminderInput) =>
+  invoke<Reminder>("reminder_save", { input });
+export const reminderToggle = (id: number, enabled: boolean) =>
+  invoke<Reminder>("reminder_toggle", { id, enabled });
+export const reminderDelete = (id: number) => invoke<void>("reminder_delete", { id });
+
 // ============ 计划标签（0.9.0） ============
 
 export const tagList = () => invoke<PlanTag[]>("tag_list");

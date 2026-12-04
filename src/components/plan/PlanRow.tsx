@@ -1,4 +1,6 @@
 import {
+  Bell,
+  BellOff,
   CalendarClock,
   CheckCircle2,
   Circle,
@@ -17,6 +19,7 @@ import {
   PLAN_TRACK_LABEL,
   Plan,
   PlanStatus,
+  Reminder,
 } from "../../lib/ipc";
 import { planRange, toDateString } from "../../lib/date";
 
@@ -57,6 +60,8 @@ interface Props {
   index?: number;
   /** 子任务：缩进一级，不再提供「加子任务」 */
   isChild?: boolean;
+  /** 这条任务的提醒；没有就不显示铃铛 */
+  reminder?: Reminder | null;
   onToggleDone: (plan: Plan) => void;
   onCycleStatus: (plan: Plan) => void;
   onEdit: (plan: Plan) => void;
@@ -92,6 +97,7 @@ export function PlanRow({
   busy,
   index = 0,
   isChild = false,
+  reminder,
   onToggleDone,
   onCycleStatus,
   onEdit,
@@ -177,6 +183,23 @@ export function PlanRow({
               )}
               {plan.focus_minutes > 0 && (
                 <span>· 已专注 {durationText(plan.focus_minutes)}</span>
+              )}
+              {!finished && reminder && (
+                <button
+                  type="button"
+                  className={
+                    reminder.enabled ? "plan-meta-link reminder-meta" : "plan-meta-link reminder-meta is-off"
+                  }
+                  onClick={() => onEdit(plan)}
+                  title={reminder.enabled ? "改这条提醒" : "这条提醒已关闭，点开可改"}
+                >
+                  {reminder.enabled ? (
+                    <Bell size={13} aria-hidden />
+                  ) : (
+                    <BellOff size={13} aria-hidden />
+                  )}
+                  {reminder.display}
+                </button>
               )}
               {plan.postpone_count > 0 && (
                 <button
