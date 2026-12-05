@@ -224,6 +224,10 @@ fn week_start_of(start: &str) -> CmdResult<String> {
 }
 
 /// 计划列表。`filter`: all / today / week / overdue / done / todo / doing。
+///
+/// 只是 `list_plans_with` 省略方向与标签的简写，目前仅测试在用；
+/// 前端要筛选走带 track/tag 的那个命令。
+#[cfg(test)]
 pub fn list_plans(
     db: &Db,
     filter: Option<&str>,

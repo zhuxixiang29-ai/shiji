@@ -6,7 +6,7 @@
 
 use crate::db::{now_iso, AppError, CmdResult, Db};
 use rusqlite::{params, params_from_iter, types::Value, Connection};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::HashMap;
 use tauri::State;
 
@@ -20,11 +20,6 @@ pub struct Tag {
     pub ord: i64,
     /// 挂了这条标签、且未删除的计划数
     pub plan_count: i64,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct TagPath {
-    pub path: String,
 }
 
 const COLS: &str = "t.id, t.name, t.parent_id, COALESCE(p.name, ''), t.ord";
