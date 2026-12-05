@@ -62,6 +62,8 @@ interface Props {
   isChild?: boolean;
   /** 这条任务的提醒；没有就不显示铃铛 */
   reminder?: Reminder | null;
+  /** 从提醒条跳过来：短暂加一圈描边，帮人找到它 */
+  highlight?: boolean;
   onToggleDone: (plan: Plan) => void;
   onCycleStatus: (plan: Plan) => void;
   onEdit: (plan: Plan) => void;
@@ -98,6 +100,7 @@ export function PlanRow({
   index = 0,
   isChild = false,
   reminder,
+  highlight = false,
   onToggleDone,
   onCycleStatus,
   onEdit,
@@ -134,7 +137,7 @@ export function PlanRow({
     <div
       className={`card stagger-item plan-row${isChild ? " is-child" : ""}${
         cancelled ? " is-cancelled" : ""
-      }`}
+      }${highlight ? " is-highlight" : ""}`}
       data-track={plan.track}
       style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
     >

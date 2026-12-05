@@ -2861,7 +2861,7 @@ time {
   gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-bg-sunken);
 }
 
@@ -2881,7 +2881,7 @@ time {
 
 .reminder-off-note {
   font-size: var(--font-size-sm);
-  color: var(--color-warning, var(--color-text-muted));
+  color: var(--color-text-muted);
 }
 
 .reminder-presets {
@@ -2894,7 +2894,7 @@ time {
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-pill);
-  background: var(--color-bg-raised);
+  background: var(--color-bg-surface);
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   cursor: pointer;
@@ -2946,7 +2946,7 @@ time {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
@@ -2955,7 +2955,7 @@ time {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  background: var(--color-bg-raised);
+  background: var(--color-bg-surface);
 }
 
 .reminder-item + .reminder-item {
@@ -2980,7 +2980,7 @@ time {
   height: 30px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
-  background: var(--color-bg-raised);
+  background: var(--color-bg-surface);
   color: var(--color-accent);
   cursor: pointer;
 }
@@ -3018,4 +3018,112 @@ time {
 
 .reminder-item-when {
   font-size: var(--font-size-sm);
+}
+
+/* ===== 应用内提醒条（0.12.0） =====
+   浮在内容上方而不是插进流里：提醒不该把正在读的内容往下推。 */
+
+.reminder-banner {
+  position: sticky;
+  /* 贴顶而不是留缝：留缝会让下面的文字从缝里透出来 */
+  top: 0;
+  z-index: 40;
+  /* 与 .page 的内容盒同宽同左，别比正文宽出一截 */
+  width: min(100% - var(--space-4) * 2, 1088px);
+  margin: 0 auto var(--space-3);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 40%, var(--color-border-default));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-bg-surface) 94%, var(--color-accent));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  animation: banner-in 220ms ease-out;
+}
+
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reminder-banner {
+    animation: none;
+  }
+}
+
+.reminder-banner-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding-top: 2px;
+  color: var(--color-accent);
+}
+
+.reminder-banner-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.reminder-banner-head {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-accent);
+}
+
+.reminder-banner-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reminder-banner-list li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.reminder-banner-title {
+  font-weight: 600;
+}
+
+.reminder-banner-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 从提醒条跳过来时照亮的那一行 */
+.plan-row.is-highlight {
+  border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-border-default));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+@media (max-width: 720px) {
+  .reminder-banner {
+    flex-wrap: wrap;
+  }
+
+  .reminder-banner-actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
 }

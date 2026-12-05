@@ -1040,6 +1040,26 @@ export const reminderToggle = (id: number, enabled: boolean) =>
   invoke<Reminder>("reminder_toggle", { id, enabled });
 export const reminderDelete = (id: number) => invoke<void>("reminder_delete", { id });
 
+/** 一条已经响过的提醒（`reminder://fired` 事件的载荷元素） */
+export interface FiredReminder {
+  reminder_id: number;
+  plan_id: number | null;
+  /** 通知标题 */
+  title: string;
+  /** 通知正文 */
+  body: string;
+  /** 本次目标时刻，同时是去重键 */
+  target: string;
+  /** true = 过了宽限期才响，属于补发 */
+  late: boolean;
+}
+
+/** 一轮 tick 的结果：正常响的 + 启动补发的 */
+export interface ReminderTick {
+  fired: FiredReminder[];
+  missed: FiredReminder[];
+}
+
 // ============ 计划标签（0.9.0） ============
 
 export const tagList = () => invoke<PlanTag[]>("tag_list");

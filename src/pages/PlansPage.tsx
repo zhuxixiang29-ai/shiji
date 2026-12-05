@@ -98,6 +98,8 @@ export default function PlansPage() {
   const [pendingDelete, setPendingDelete] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ planId: number; nonce: number } | null>(null);
+  /** 从提醒条跳过来时要照亮的那一条任务 */
+  const [highlightId, setHighlightId] = useState<number | null>(null);
   const dockRef = useRef<HTMLDivElement>(null);
 
   const reloadTags = useCallback(async () => {
@@ -312,6 +314,19 @@ export default function PlansPage() {
     dockRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [location.search]);
 
+  // 应用内提醒条点「去看这条任务」带 ?plan=<id> 进来：滚到那一行并短暂照亮
+  useEffect(() => {
+    const raw = new URLSearchParams(location.search).get("plan");
+    const id = Number(raw);
+    if (!raw || !Number.isFinite(id) || id <= 0 || loading) return;
+    const el = document.querySelector(`[data-plan-id="${id}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightId(id);
+    const t = window.setTimeout(() => setHighlightId(null), 3000);
+    return () => window.clearTimeout(t);
+  }, [location.search, loading, plans]);
+
   const hasExtraFilter = from !== "" || to !== "" || priority !== null || tagId !== null;
 
   return (
@@ -492,11 +507,12 @@ export default function PlansPage() {
               </span>
             </div>
             {items.map((p, i) => (
-              <div className="plan-node" key={p.id}>
+              <div className="plan-node" key={p.id} data-plan-id={p.id}>
                 <PlanRow
                   index={i}
                   plan={p}
                   busy={busy}
+                  highlight={highlightId === p.id}
                   reminder={reminders.get(p.id) ?? null}
                   onToggleDone={(plan) =>
                     void setStatus(plan, plan.status === "done" ? "todo" : "done")
@@ -520,6 +536,7 @@ export default function PlansPage() {
                     index={ci}
                     plan={child}
                     busy={busy}
+                    highlight={highlightId === child.id}
                     reminder={reminders.get(child.id) ?? null}
                     onToggleDone={(plan) =>
                       void setStatus(plan, plan.status === "done" ? "todo" : "done")

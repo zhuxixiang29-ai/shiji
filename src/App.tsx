@@ -23,6 +23,7 @@ import HistoryPage from "./pages/HistoryPage";
 import GoalsPage from "./pages/GoalsPage";
 import SkillsPage from "./pages/SkillsPage";
 import SettingsPage from "./pages/SettingsPage";
+import { ReminderBanner } from "./components/reminders/ReminderBanner";
 import { useThemeStore } from "./theme/useTheme";
 
 /** 每个模块一个色相：导航选中、页标题短线、首块指标都取用 --chapter。 */
@@ -74,6 +75,7 @@ function Shell() {
         </nav>
       </aside>
       <main className="app-main">
+        <ReminderBanner />
         <Routes>
           <Route path="/" element={<TodayPage />} />
           <Route path="/plans" element={<PlansPage />} />

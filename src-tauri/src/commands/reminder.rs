@@ -727,6 +727,9 @@ pub fn tick_and_notify(app: &AppHandle, catch_up: bool) {
 /// 也不占主线程的事件循环。应用关掉就停 —— 这是既定边界。
 pub fn start_scheduler(app: AppHandle) {
     std::thread::spawn(move || {
+        // 先等界面挂上 `reminder://fired` 监听再跑首轮补发，
+        // 否则启动补发的那条只有系统通知，应用内提醒条收不到。
+        std::thread::sleep(StdDuration::from_secs(3));
         let mut catch_up = true;
         loop {
             tick_and_notify(&app, catch_up);
