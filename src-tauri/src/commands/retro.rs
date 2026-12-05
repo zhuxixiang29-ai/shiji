@@ -126,7 +126,8 @@ pub struct GoalSlice {
     pub title: String,
     pub total: i64,
     pub done: i64,
-    pub focus_minutes: i64,
+    /// 本期在这个目标上花的专注分钟，允许小数（与专注台同一口径）
+    pub focus_minutes: f64,
 }
 
 /// 「下期调整」的原料：本期没做完的任务 + 上次延期原因。
@@ -154,7 +155,8 @@ pub struct PeriodStats {
     pub overdue: i64,
     pub postpone_tasks: i64,
     pub postpone_times: i64,
-    pub focus_minutes: i64,
+    /// 本期专注分钟，允许小数（与专注台同一口径）
+    pub focus_minutes: f64,
     /// 完成率 %；本期没有任务时为 None（前端显示空态，不显示 0%）
     pub rate: Option<f64>,
     pub postpone_rate: Option<f64>,
@@ -233,7 +235,7 @@ pub fn stats_at(
         overdue: 0,
         postpone_tasks: 0,
         postpone_times: 0,
-        focus_minutes: 0,
+        focus_minutes: 0.0,
         rate: None,
         postpone_rate: None,
         domains: Vec::new(),
@@ -303,9 +305,10 @@ pub fn stats_at(
         None
     };
 
-    // 专注分钟：只统计本期内、focus 模式、未删除的记录
+    // 专注分钟：只统计本期内、focus 模式、未删除的记录。
+    // 不做取整 —— 4.5 分钟就是 4.5 分钟，与专注台、今日页、计划行同一口径
     out.focus_minutes = conn.query_row(
-        "SELECT CAST(ROUND(COALESCE(SUM(duration), 0)) AS INTEGER) FROM TimerRecord
+        "SELECT COALESCE(SUM(duration), 0.0) FROM TimerRecord
          WHERE deleted_at IS NULL AND mode = 'focus'
            AND substr(start_time, 1, 10) BETWEEN ?1 AND ?2",
         params![start_s, end_s],
@@ -392,9 +395,9 @@ pub fn stats_at(
 }
 
 /// 目标在本期内的专注分钟（任务通过 goal_id 或所属项目挂上来，与目标详情口径一致）。
-fn goal_focus(conn: &Connection, goal_id: i64, start: &str, end: &str) -> CmdResult<i64> {
+fn goal_focus(conn: &Connection, goal_id: i64, start: &str, end: &str) -> CmdResult<f64> {
     Ok(conn.query_row(
-        "SELECT CAST(ROUND(COALESCE(SUM(r.duration), 0)) AS INTEGER) FROM TimerRecord r
+        "SELECT COALESCE(SUM(r.duration), 0.0) FROM TimerRecord r
          JOIN Plan t ON t.id = r.plan_id
          WHERE r.deleted_at IS NULL AND r.mode = 'focus'
            AND substr(r.start_time, 1, 10) BETWEEN ?1 AND ?2
@@ -633,8 +636,8 @@ pub struct HeatDay {
     pub date: String,
     /// 当天完成的任务数
     pub done: i64,
-    /// 当天专注分钟
-    pub focus_minutes: i64,
+    /// 当天专注分钟，允许小数
+    pub focus_minutes: f64,
 }
 
 /// 近 `days` 天的每日完成数与专注分钟，缺数据的日期补 0（热力图不能有空洞）。
@@ -660,15 +663,15 @@ pub fn heatmap_at(conn: &Connection, today: &str, days: i64) -> CmdResult<Vec<He
         done_map.insert(d, n);
     }
 
-    let mut focus_map: HashMap<String, i64> = HashMap::new();
+    let mut focus_map: HashMap<String, f64> = HashMap::new();
     let mut stmt = conn.prepare(
-        "SELECT substr(start_time, 1, 10) AS d, CAST(ROUND(COALESCE(SUM(duration), 0)) AS INTEGER) FROM TimerRecord
+        "SELECT substr(start_time, 1, 10) AS d, COALESCE(SUM(duration), 0.0) FROM TimerRecord
          WHERE deleted_at IS NULL AND mode = 'focus'
            AND substr(start_time, 1, 10) BETWEEN ?1 AND ?2
          GROUP BY d",
     )?;
     let rows = stmt.query_map(params![start_s, end_s], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?))
     })?;
     for row in rows {
         let (d, n) = row?;
@@ -681,7 +684,7 @@ pub fn heatmap_at(conn: &Connection, today: &str, days: i64) -> CmdResult<Vec<He
         let key = fmt(cur);
         out.push(HeatDay {
             done: done_map.get(&key).copied().unwrap_or(0),
-            focus_minutes: focus_map.get(&key).copied().unwrap_or(0),
+            focus_minutes: focus_map.get(&key).copied().unwrap_or(0.0),
             date: key,
         });
         cur += Duration::days(1);
@@ -1017,7 +1020,7 @@ mod tests {
         }
         let conn = db.0.lock().unwrap();
         let s = stats_at(&conn, "week", "2026-12-02", "2026-12-07").unwrap();
-        assert_eq!(s.focus_minutes, 25);
+        assert_eq!(s.focus_minutes, 25.0);
         drop(conn);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1328,16 +1331,17 @@ mod tests {
         assert_eq!(days[6].done, 1);
         // 12-03 那天专注 50 分钟，其余补 0
         let d3 = days.iter().find(|d| d.date == "2026-12-03").unwrap();
-        assert_eq!(d3.focus_minutes, 50);
-        assert_eq!(days[0].focus_minutes, 0);
+        assert_eq!(d3.focus_minutes, 50.0);
+        assert_eq!(days[0].focus_minutes, 0.0);
         drop(conn);
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
-    fn fractional_focus_minutes_do_not_break_integer_reads() {
-        // 前端传的是浮点分钟，SQLite 会按 REAL 存；SUM 之后仍是 REAL，
-        // 而所有读口都按 i64 取，不显式转换就会整页「加载失败」。
+    fn fractional_focus_minutes_are_kept_everywhere() {
+        // 前端传的是浮点分钟，SQLite 按 REAL 存；SUM 之后仍是 REAL。
+        // 所有读口都按 f64 取，12.5 分钟在计划行、复盘、热力图里都应是 12.5，
+        // 不能被哪一处偷偷四舍五入成 13 —— 那正是「4.5 分钟 vs 5 分」的来源。
         let (db, dir) = temp_db("frac");
         let p = add(&db, "看书", "2026-12-02", "2026-12-02");
         create_record(
@@ -1358,14 +1362,14 @@ mod tests {
         )
         .unwrap();
         let row = plans.iter().find(|x| x.id == p.id).unwrap();
-        assert_eq!(row.focus_minutes, 13);
+        assert_eq!(row.focus_minutes, 12.5);
 
         let conn = db.0.lock().unwrap();
         let stats = stats_at(&conn, "week", "2026-12-02", "2026-12-05").unwrap();
-        assert_eq!(stats.focus_minutes, 13);
+        assert_eq!(stats.focus_minutes, 12.5);
         let heat = heatmap_at(&conn, "2026-12-02", 7).unwrap();
         let day = heat.iter().find(|h| h.date == "2026-12-02").unwrap();
-        assert_eq!(day.focus_minutes, 13);
+        assert_eq!(day.focus_minutes, 12.5);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

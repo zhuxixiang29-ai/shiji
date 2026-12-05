@@ -85,7 +85,8 @@ pub struct TodayItem {
     pub end_date: String,
     pub estimate_minutes: Option<i64>,
     pub progress: i64,
-    pub focus_minutes: i64,
+    /// 这条计划累计专注分钟，允许小数（与专注台同一口径）
+    pub focus_minutes: f64,
     pub goal_id: Option<i64>,
     pub goal_title: Option<String>,
     pub domain_key: Option<String>,
@@ -104,8 +105,8 @@ pub struct TodayBoard {
     pub total_minutes: i64,
     /// 今天完成了几条
     pub done_today: i64,
-    /// 今天累计专注分钟
-    pub focus_minutes: i64,
+    /// 今天累计专注分钟，允许小数（与专注台、复盘同一口径）
+    pub focus_minutes: f64,
     pub overdue_count: i64,
 }
 
@@ -167,7 +168,7 @@ pub fn board(db: &Db) -> CmdResult<TodayBoard> {
             end_date: r.get(5)?,
             estimate_minutes: r.get(6)?,
             progress: r.get(7)?,
-            focus_minutes: r.get::<_, f64>(8)?.round() as i64,
+            focus_minutes: r.get(8)?,
             goal_id: r.get(9)?,
             goal_title: r.get(10)?,
             domain_key: r.get(11)?,
@@ -209,12 +210,11 @@ pub fn board(db: &Db) -> CmdResult<TodayBoard> {
     )?;
     out.focus_minutes = conn
         .query_row(
-            "SELECT COALESCE(SUM(duration), 0) FROM TimerRecord
+            "SELECT COALESCE(SUM(duration), 0.0) FROM TimerRecord
              WHERE deleted_at IS NULL AND mode = 'focus' AND substr(start_time, 1, 10) = ?1",
             params![today_str],
             |r| r.get::<_, f64>(0),
-        )?
-        .round() as i64;
+        )?;
 
     Ok(out)
 }
@@ -391,7 +391,7 @@ mod tests {
         assert_eq!(b.total_minutes, 135);
         assert_eq!(b.overdue_count, 1);
         assert_eq!(b.done_today, 1);
-        assert_eq!(b.focus_minutes, 25);
+        assert_eq!(b.focus_minutes, 25.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -59,7 +59,8 @@ pub struct GoalRollup {
     pub task_done: i64,
     pub milestone_total: i64,
     pub milestone_done: i64,
-    pub focus_minutes: i64,
+    /// 累计专注分钟，允许小数（与专注台、复盘、今日页同一口径）
+    pub focus_minutes: f64,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -370,7 +371,7 @@ fn goal_select() -> String {
                    WHERE pm.goal_id = g.id AND pm.deleted_at IS NULL AND m.deleted_at IS NULL), \
                 (SELECT COUNT(*) FROM Milestone m JOIN Path pm ON pm.id = m.path_id \
                    WHERE pm.goal_id = g.id AND pm.deleted_at IS NULL AND m.deleted_at IS NULL AND m.done = 1), \
-                (SELECT CAST(ROUND(COALESCE(SUM(r.duration), 0)) AS INTEGER) FROM TimerRecord r JOIN Plan t ON t.id = r.plan_id \
+                (SELECT COALESCE(SUM(r.duration), 0.0) FROM TimerRecord r JOIN Plan t ON t.id = r.plan_id \
                    WHERE r.deleted_at IS NULL AND r.mode = 'focus' AND {task_scope}) \
          FROM Goal g LEFT JOIN Domain d ON d.id = g.domain_id"
     )

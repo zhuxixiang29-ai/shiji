@@ -109,7 +109,7 @@ pub fn plans_csv(conn: &Connection, filter: &PlanFilter, as_of: &str) -> CmdResu
     let sql = format!(
         "SELECT p.title, COALESCE(pp.title, ''), p.track, p.status, p.priority,
                 p.start_date, p.end_date, p.estimate_minutes,
-                (SELECT CAST(ROUND(COALESCE(SUM(r.duration), 0)) AS INTEGER) FROM TimerRecord r
+                (SELECT COALESCE(SUM(r.duration), 0.0) FROM TimerRecord r
                    WHERE r.plan_id = p.id AND r.mode = 'focus' AND r.deleted_at IS NULL),
                 p.progress,
                 COALESCE(g.title, ''), COALESCE(pa.title, ''),
@@ -160,7 +160,7 @@ pub fn plans_csv(conn: &Connection, filter: &PlanFilter, as_of: &str) -> CmdResu
             r.get::<_, String>(5)?,
             r.get::<_, String>(6)?,
             r.get::<_, Option<i64>>(7)?,
-            r.get::<_, i64>(8)?,
+            r.get::<_, f64>(8)?,
             r.get::<_, i64>(9)?,
             r.get::<_, String>(10)?,
             r.get::<_, String>(11)?,

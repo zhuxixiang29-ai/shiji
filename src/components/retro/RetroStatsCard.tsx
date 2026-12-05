@@ -1,18 +1,12 @@
 import { Card } from "../ui/Card";
 import { EmptyState } from "../ui/EmptyState";
 import { RetroStats } from "../../lib/ipc";
+import { durationText } from "../../lib/format";
 
 interface Props {
   stats: RetroStats;
   /** 快照是旧的：给一个“按最新数据重算”的入口 */
   onRecalc?: () => void;
-}
-
-function durationText(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m} 分`;
-  return m === 0 ? `${h} 小时` : `${h} 小时 ${m} 分`;
 }
 
 function pct(v: number | null): string {

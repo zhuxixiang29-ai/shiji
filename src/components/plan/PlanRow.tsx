@@ -22,6 +22,7 @@ import {
   Reminder,
 } from "../../lib/ipc";
 import { planRange, toDateString } from "../../lib/date";
+import { durationText } from "../../lib/format";
 
 const PRIORITY_COLOR: Record<number, string> = {
   1: "var(--color-danger)",
@@ -85,13 +86,13 @@ const SOURCE_LABEL: Record<string, string> = {
   text: "文本导入",
 };
 
-/** 分钟转人话：90 → 1 小时 30 分 */
-export function durationText(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m} 分`;
-  return m === 0 ? `${h} 小时` : `${h} 小时 ${m} 分`;
-}
+/**
+ * 分钟转人话：90 → 1 小时 30 分
+ *
+ * 实现搬到 lib/format 统一维护（复盘页曾各写一版，一处取整一处不取）。
+ * 这里保留导出，是因为今日页从 PlanRow 拿这个函数。
+ */
+export { durationText };
 
 /** 计划列表的一行：方向色条、进度、标签、勾选完成、专注、顺延、编辑、删除。 */
 export function PlanRow({
