@@ -3127,3 +3127,503 @@ time {
     justify-content: flex-end;
   }
 }
+
+/* ===== 复盘（0.13.0）=====
+   左数据右反思、下顺延、最下长期趋势。
+   一屏之内回答三个问题：这期怎么样、我怎么看、下期怎么调。 */
+
+.retro-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.retro-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.retro-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.retro-step:hover {
+  color: var(--color-text-primary);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border-default));
+}
+
+.retro-period-label {
+  min-width: 11em;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.retro-save-hint {
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+}
+
+.retro-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.retro-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--space-4);
+  align-items: start;
+  margin-bottom: var(--space-4);
+}
+
+.retro-layout-wide {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.retro-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .retro-layout,
+  .retro-layout-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.retro-card-head {
+  align-items: baseline;
+}
+
+/* ---- 数据卡 ---- */
+
+.retro-figure-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.retro-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-sm);
+}
+
+.retro-figure strong {
+  font-size: var(--font-size-xl);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 单独占一整行：左边标签、中间数字、右边注脚，适合“4 小时 20 分”这种长值 */
+.retro-figure.is-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.retro-figure.is-wide strong {
+  font-size: var(--font-size-lg);
+}
+
+.retro-figure-sub {
+  font-size: var(--font-size-xs);
+}
+
+.retro-block {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-default);
+}
+
+.retro-block-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.retro-bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.retro-bars li {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.retro-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.retro-bar-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-sunken);
+  overflow: hidden;
+}
+
+.retro-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--domain, var(--color-accent));
+}
+
+.retro-bar-num {
+  font-size: var(--font-size-xs);
+}
+
+.retro-goal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.retro-goal-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.retro-goal-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 写复盘 ---- */
+
+.retro-write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.retro-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.retro-field-label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.retro-field textarea {
+  min-height: 4.5em;
+}
+
+.retro-mood {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.retro-mood-row {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.retro-mood-btn {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.retro-mood-btn:hover {
+  color: var(--color-text-primary);
+}
+
+.retro-mood-btn.is-active {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  color: var(--color-accent);
+}
+
+/* ---- 下期调整 ---- */
+
+.retro-drafts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.retro-hint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+}
+
+.retro-draft-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.retro-draft-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg-surface);
+}
+
+.retro-draft-list li + li {
+  border-top: 1px solid var(--color-border-default);
+}
+
+.retro-draft-list li.is-picked {
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg-surface));
+}
+
+.retro-draft-toggle {
+  flex: 0 0 auto;
+  padding: 2px 0 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.retro-draft-list li.is-picked .retro-draft-toggle {
+  color: var(--color-accent);
+}
+
+.retro-draft-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.retro-draft-title {
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.retro-draft-meta {
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+
+.retro-draft-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+/* ---- 热力图 ---- */
+
+.heat-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
+}
+
+/* 一周一列，列内 7 格：对齐由结构保证，不靠 auto-flow 算列 */
+.heat-grid {
+  display: flex;
+  gap: 3px;
+  width: max-content;
+}
+
+.heat-week {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.heat-cell {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--color-bg-sunken);
+}
+
+.heat-cell.is-pad {
+  background: transparent;
+}
+
+/* 没有记录的那格也要看得出“有格子”：直接用 bg-sunken 会和卡片底色糊在一起 */
+.heat-cell[data-level="0"] {
+  background: color-mix(in srgb, var(--color-text-muted) 12%, var(--color-bg-surface));
+}
+
+.heat-cell[data-level="1"] {
+  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-bg-sunken));
+}
+
+.heat-cell[data-level="2"] {
+  background: color-mix(in srgb, var(--color-accent) 44%, var(--color-bg-sunken));
+}
+
+.heat-cell[data-level="3"] {
+  background: color-mix(in srgb, var(--color-accent) 68%, var(--color-bg-sunken));
+}
+
+.heat-cell[data-level="4"] {
+  background: var(--color-accent);
+}
+
+.heat-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--font-size-xs);
+}
+
+.heat-legend .muted {
+  margin: 0 2px;
+}
+
+/* ---- 目标达成率 ---- */
+
+.ahead-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ahead-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.ahead-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ahead-verdict {
+  flex: 0 0 auto;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.ahead-verdict.is-ahead {
+  color: var(--color-success);
+}
+
+.ahead-verdict.is-behind {
+  color: var(--color-danger);
+}
+
+.ahead-verdict.is-even {
+  color: var(--color-text-muted);
+}
+
+.ahead-track {
+  position: relative;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-sunken);
+}
+
+.ahead-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-accent) 78%, var(--color-bg-surface));
+}
+
+/* 时间刻度：竖线压在进度条上，越过它就是落后 */
+.ahead-marker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-text-muted);
+}
+
+.ahead-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+.retro-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-3);
+}

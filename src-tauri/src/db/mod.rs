@@ -77,6 +77,7 @@ pub const TABLES: &[&str] = &[
     "PlanEvent",
     "TimerRecord",
     "Reminder",
+    "Retro",
     "Setting",
 ];
 
@@ -127,6 +128,7 @@ impl Db {
             include_str!("../../migrations/0011_goal.sql"),
             include_str!("../../migrations/0012_plan_tree.sql"),
             include_str!("../../migrations/0013_reminder.sql"),
+            include_str!("../../migrations/0014_retro.sql"),
         ];
         if version >= MIGRATIONS.len() as i64 {
             return Ok(());

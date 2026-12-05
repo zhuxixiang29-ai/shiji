@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { HashRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import {
   CalendarCheck,
+  ClipboardCheck,
   CalendarRange,
   History,
   Layers,
@@ -19,6 +20,7 @@ import ReviewPage from "./pages/ReviewPage";
 import DiaryPage from "./pages/DiaryPage";
 import NotesPage from "./pages/NotesPage";
 import WeeklyPage from "./pages/WeeklyPage";
+import RetroPage from "./pages/RetroPage";
 import HistoryPage from "./pages/HistoryPage";
 import GoalsPage from "./pages/GoalsPage";
 import SkillsPage from "./pages/SkillsPage";
@@ -34,6 +36,7 @@ const NAV = [
   { to: "/diary", label: "日记", icon: NotebookPen, chapter: "diary" },
   { to: "/notes", label: "笔记", icon: BookOpen, chapter: "note" },
   { to: "/weekly", label: "周报", icon: CalendarRange, chapter: "weekly" },
+  { to: "/retro", label: "复盘", icon: ClipboardCheck, chapter: "weekly" },
   { to: "/history", label: "历史", icon: History, chapter: "history" },
   { to: "/goals", label: "目标", icon: Target, chapter: "path" },
   { to: "/skills", label: "技能", icon: Sprout, chapter: "skill" },
@@ -85,6 +88,7 @@ function Shell() {
           <Route path="/diary" element={<DiaryPage />} />
           <Route path="/notes" element={<NotesPage />} />
           <Route path="/weekly" element={<WeeklyPage />} />
+          <Route path="/retro" element={<RetroPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/goals" element={<GoalsPage />} />
           {/* 旧链接不失效：0.10.0 把「路径」升级成了「目标」 */}

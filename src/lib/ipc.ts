@@ -1292,3 +1292,159 @@ export const vaultRescan = () => invoke<RescanOutcome>("vault_rescan");
 export const vaultWatchStart = () => invoke<WatchStatus>("vault_watch_start");
 export const vaultWatchStop = () => invoke<WatchStatus>("vault_watch_stop");
 export const vaultWatchStatus = () => invoke<WatchStatus>("vault_watch_status");
+
+// ============ 复盘与统计（0.13） ============
+
+export type RetroKind = "day" | "week" | "month";
+
+export const RETRO_KIND_LABEL: Record<RetroKind, string> = {
+  day: "日",
+  week: "周",
+  month: "月",
+};
+
+export interface RetroPeriod {
+  kind: RetroKind;
+  start: string;
+  end: string;
+  /** 已拼好的标题：`12 月 5 日 周六` / `12 月 1 日 – 12 月 7 日` / `2026 年 12 月` */
+  label: string;
+  /** 上一期 / 下一期里任意一天，再请求一次就是相邻周期 */
+  prev_anchor: string;
+  next_anchor: string;
+  is_current: boolean;
+}
+
+export interface RetroDomainSlice {
+  key: string;
+  name: string;
+  total: number;
+  done: number;
+}
+
+export interface RetroGoalSlice {
+  goal_id: number;
+  title: string;
+  total: number;
+  done: number;
+  focus_minutes: number;
+}
+
+/** 「下期调整」的候选：本期没做完的任务 */
+export interface RetroDraft {
+  plan_id: number;
+  title: string;
+  end_date: string;
+  priority: number;
+  goal_id: number | null;
+  overdue_days: number;
+  reason: string | null;
+}
+
+export interface RetroStats {
+  start: string;
+  end: string;
+  as_of: string;
+  planned: number;
+  done: number;
+  cancelled: number;
+  overdue: number;
+  postpone_tasks: number;
+  postpone_times: number;
+  focus_minutes: number;
+  /** 本期没有任务时为 null，界面显示空态而不是 0% */
+  rate: number | null;
+  postpone_rate: number | null;
+  domains: RetroDomainSlice[];
+  goals: RetroGoalSlice[];
+  drafts: RetroDraft[];
+}
+
+export interface Retro {
+  id: number;
+  kind: RetroKind;
+  period_start: string;
+  period_end: string;
+  good: string;
+  blockers: string;
+  next_steps: string;
+  mood: number | null;
+  /** 保存那一刻的统计快照（JSON 字符串） */
+  auto_stats: string | null;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface RetroInput {
+  kind: RetroKind;
+  /** 周期里任意一天，后端贴到周期首日 */
+  period_start: string;
+  good?: string | null;
+  blockers?: string | null;
+  next_steps?: string | null;
+  mood?: number | null;
+  /** 重算统计快照；不传表示已有快照就保留当时的判断 */
+  recalc?: boolean;
+}
+
+export interface RetroDraftInput {
+  plan_id: number;
+  title?: string | null;
+  priority?: number | null;
+  goal_id?: number | null;
+  estimate_minutes?: number | null;
+  /** 顺延到的截止日；不传用下期末日 */
+  end_date?: string | null;
+}
+
+export interface HeatDay {
+  date: string;
+  done: number;
+  focus_minutes: number;
+}
+
+export interface GoalAhead {
+  id: number;
+  title: string;
+  domain_key: string | null;
+  domain_name: string | null;
+  /** 实际进度（自动进度优先，否则手填） */
+  progress: number;
+  /** 时间已过百分比 */
+  time_pct: number;
+  /** progress - time_pct：正数超预期 */
+  delta: number;
+  period_start: string;
+  period_end: string;
+  /** 距期末还有几天，负数表示已过期还在挂着 */
+  left_days: number;
+  status: string;
+}
+
+/** 某个周期里任意一天 → 周期的首末与相邻锚点 */
+export const retroPeriod = (kind: RetroKind, anchor: string) =>
+  invoke<RetroPeriod>("retro_period", { kind, anchor });
+
+export const retroStats = (kind: RetroKind, periodStart: string) =>
+  invoke<RetroStats>("retro_stats", { kind, periodStart });
+
+export const retroGet = (kind: RetroKind, periodStart: string) =>
+  invoke<Retro | null>("retro_get", { kind, periodStart });
+
+export const retroList = (kind?: RetroKind, limit?: number) =>
+  invoke<Retro[]>("retro_list", { kind: kind ?? null, limit: limit ?? null });
+
+export const retroSave = (input: RetroInput) => invoke<Retro>("retro_save", { input });
+
+export const retroDelete = (id: number) => invoke<void>("retro_delete", { id });
+
+export const retroApplyDrafts = (
+  kind: RetroKind,
+  periodStart: string,
+  items: RetroDraftInput[]
+) => invoke<number>("retro_apply_drafts", { kind, periodStart, items });
+
+export const statsHeatmap = (days?: number) =>
+  invoke<HeatDay[]>("stats_heatmap", { days: days ?? null });
+
+export const goalAchievements = () => invoke<GoalAhead[]>("goal_achievements");

@@ -989,10 +989,97 @@ pub fn plan_link_goal(db: State<Db>, ids: Vec<i64>, goal_id: i64) -> CmdResult<u
     Ok(n)
 }
 
+// ============ 达成率（0.13）============
+
+/// 目标达成率：进度 vs 时间进度。
+///
+/// 两个数字单看都没意义——"进度 40%"在没有时间参照时既可能是超前也可能是落后。
+/// 所以这里一起给出「时间已过多少」，差值才是结论：正数超预期、负数落后。
+#[derive(Debug, Serialize, Clone, PartialEq)]
+pub struct GoalAhead {
+    pub id: i64,
+    pub title: String,
+    pub domain_key: Option<String>,
+    pub domain_name: Option<String>,
+    /// 实际进度：有自动进度用自动的，否则用手填
+    pub progress: i64,
+    /// 时间已过百分比（0–100，四舍五入）
+    pub time_pct: i64,
+    /// progress - time_pct：正数超预期，负数落后
+    pub delta: i64,
+    pub period_start: String,
+    pub period_end: String,
+    /// 距离期末还有几天；负数表示已经过期还在挂着
+    pub left_days: i64,
+    pub status: String,
+}
+
+pub fn achievements_at(db: &Db, today: &str) -> CmdResult<Vec<GoalAhead>> {
+    let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    let sql = format!(
+        "{} WHERE g.deleted_at IS NULL AND g.status = 'active'
+         ORDER BY g.priority ASC, g.period_end ASC, g.id DESC",
+        goal_select()
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map([], row_to_goal)?;
+    let mut goals = rows.collect::<Result<Vec<_>, _>>()?;
+    drop(stmt);
+    let ids: Vec<i64> = goals.iter().map(|g| g.id).collect();
+    let mut metrics = load_metrics(&conn, &ids)?;
+    for g in goals.iter_mut() {
+        g.metrics = metrics.remove(&g.id).unwrap_or_default();
+        g.auto_progress = auto_progress(&g.metrics, &g.rollup);
+    }
+
+    let t = crate::dates::parse_day(today)?;
+    let mut out = Vec::new();
+    for g in goals {
+        let Some(start) = crate::dates::parse_day(&g.period_start).ok() else {
+            continue;
+        };
+        let Some(end) = crate::dates::parse_day(&g.period_end).ok() else {
+            continue;
+        };
+        let total = (end - start).num_days();
+        // 周期只有一天时不能除以 0：这时时间进度直接算“已到期”
+        let time_pct = if total <= 0 {
+            if t >= end {
+                100
+            } else {
+                0
+            }
+        } else {
+            let elapsed = (t - start).num_days().clamp(0, total);
+            ((elapsed as f64 / total as f64) * 100.0).round() as i64
+        };
+        let progress = g.auto_progress.unwrap_or(g.progress);
+        out.push(GoalAhead {
+            id: g.id,
+            title: g.title,
+            domain_key: g.domain_key,
+            domain_name: g.domain_name,
+            progress,
+            time_pct,
+            delta: progress - time_pct,
+            period_start: g.period_start,
+            period_end: g.period_end,
+            left_days: (end - t).num_days(),
+            status: g.status,
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn goal_achievements(db: State<Db>) -> CmdResult<Vec<GoalAhead>> {
+    achievements_at(db.inner(), &crate::db::today())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::plan::{create_plan, PlanCreate};
+    use crate::commands::plan::{apply_status, create_plan, PlanCreate};
 
     fn temp_db(name: &str) -> (Db, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("shiji-goal-{}-{name}", std::process::id()));
@@ -1207,6 +1294,50 @@ mod tests {
             assert_eq!(count_unlinked(&conn).unwrap(), 1);
             let _ = check_goal(&conn, Some(9999)).is_err();
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn achievements_compare_progress_with_elapsed_time() {
+        let (db, dir) = temp_db("ahead");
+        // Q4：2026-10-01 ~ 12-31，共 91 天；今天 12-05 已过 65 天 → 71%
+        let g = save_goal(&db, goal_input("拿下证书", "quarter", "2026-10-01")).unwrap();
+        let a = add_plan(&db, "第一部分", Some(g.id));
+        let _b = add_plan(&db, "第二部分", Some(g.id));
+        {
+            let conn = db.0.lock().unwrap();
+            apply_status(&conn, a.id, "done").unwrap();
+        }
+        let list = achievements_at(&db, "2026-12-05").unwrap();
+        assert_eq!(list.len(), 1);
+        let row = &list[0];
+        // 2 条任务完成 1 条 → 50%；时间已过 71% → 落后 21 个点
+        assert_eq!(row.progress, 50);
+        assert_eq!(row.time_pct, 71);
+        assert_eq!(row.delta, -21);
+        assert_eq!(row.left_days, 26);
+        assert_eq!(row.status, "active");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn achievements_skip_closed_goals_and_clamp_time() {
+        let (db, dir) = temp_db("ahead-closed");
+        let g = save_goal(&db, goal_input("放弃的", "month", "2026-12-01")).unwrap();
+        // 结束掉这个目标：列表里就不该再出现
+        let mut input = goal_input("放弃的", "month", "2026-12-01");
+        input.id = Some(g.id);
+        input.status = Some("dropped".into());
+        save_goal(&db, input).unwrap();
+        assert!(achievements_at(&db, "2026-12-05").unwrap().is_empty());
+
+        // 期末之前：时间进度按 0 算（不能出现负的“已过”）
+        let g2 = save_goal(&db, goal_input("还没开始", "month", "2027-01-01")).unwrap();
+        let list = achievements_at(&db, "2026-12-05").unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, g2.id);
+        assert_eq!(list[0].time_pct, 0);
+        assert!(list[0].left_days > 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
