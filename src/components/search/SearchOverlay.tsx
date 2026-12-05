@@ -9,7 +9,7 @@ import {
   Search,
   Target,
 } from "lucide-react";
-import { SearchHit, SearchKind, globalSearch } from "../../lib/ipc";
+import { SearchHit, SearchKind, SearchOmitted, globalSearch } from "../../lib/ipc";
 
 const KIND_LABEL: Record<SearchKind, string> = {
   plan: "任务",
@@ -57,6 +57,8 @@ export function SearchOverlay() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
+  /** 每类被名额截掉多少条：用来在分组标题上标「显示 11 / 83 条」 */
+  const [omitted, setOmitted] = useState<SearchOmitted[]>([]);
   const [active, setActive] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +70,7 @@ export function SearchOverlay() {
     setOpen(true);
     setQ("");
     setHits([]);
+    setOmitted([]);
     setActive(0);
     setError(null);
     window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -102,6 +105,7 @@ export function SearchOverlay() {
     const term = q.trim();
     if (term.length === 0) {
       setHits([]);
+      setOmitted([]);
       setLoading(false);
       return;
     }
@@ -110,9 +114,10 @@ export function SearchOverlay() {
     // 输入停下来再查：每敲一个字都查一遍，结果会在眼前跳
     const timer = window.setTimeout(() => {
       globalSearch(term, 20)
-        .then((list) => {
+        .then((res) => {
           if (seq.current !== mine) return;
-          setHits(list);
+          setHits(res.hits);
+          setOmitted(res.omitted);
           setActive(0);
           setError(null);
         })
@@ -120,6 +125,7 @@ export function SearchOverlay() {
           if (seq.current !== mine) return;
           setError(String(e));
           setHits([]);
+          setOmitted([]);
         })
         .finally(() => {
           if (seq.current === mine) setLoading(false);
@@ -157,6 +163,15 @@ export function SearchOverlay() {
       .filter((g) => g.rows.length > 0);
   }, [hits]);
 
+  /** 每类被截掉的条数：组标题上标「显示 11 / 83 条」，别让人以为只有这些 */
+  const restOf = useMemo(() => {
+    const m = new Map<SearchKind, number>();
+    for (const o of omitted) m.set(o.kind, o.remaining);
+    return m;
+  }, [omitted]);
+
+  const total = hits.length + omitted.reduce((n, o) => n + o.remaining, 0);
+
   if (!open) return null;
 
   let index = -1;
@@ -192,9 +207,17 @@ export function SearchOverlay() {
           )}
           {grouped.map((g) => {
             const Icon = KIND_ICON[g.kind];
+            const rest = restOf.get(g.kind) ?? 0;
             return (
               <div key={g.kind} className="search-group">
-                <p className="search-group-title">{KIND_LABEL[g.kind]}</p>
+                <p className="search-group-title">
+                  <span>{KIND_LABEL[g.kind]}</span>
+                  {rest > 0 && (
+                    <span className="muted">
+                      显示 {g.rows.length} / {g.rows.length + rest} 条
+                    </span>
+                  )}
+                </p>
                 {g.rows.map((hit) => {
                   index += 1;
                   const i = index;
@@ -231,7 +254,11 @@ export function SearchOverlay() {
           </span>
           <span className="muted">↑ ↓ 选择</span>
           <span className="muted search-foot-count">
-            {hits.length > 0 ? `${hits.length} 条结果` : " "}
+            {hits.length === 0
+              ? " "
+              : total > hits.length
+                ? `显示 ${hits.length} / ${total} 条`
+                : `${hits.length} 条结果`}
           </span>
         </div>
       </div>

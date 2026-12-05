@@ -3696,6 +3696,10 @@ time {
 }
 
 .search-group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
   margin: var(--space-3) var(--space-3) var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);

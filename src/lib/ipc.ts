@@ -1564,8 +1564,21 @@ export interface SearchHit {
   score: number;
 }
 
+/** 某一类里没显示出来的条数 */
+export interface SearchOmitted {
+  kind: SearchKind;
+  remaining: number;
+}
+
+export interface SearchResult {
+  /** 已按 任务 → 笔记 → 日记 → 复盘 → 目标 分组，组内按得分与时间排好 */
+  hits: SearchHit[];
+  /** 名额不够时被截掉的条数，按同样的分组顺序 */
+  omitted: SearchOmitted[];
+}
+
 export const globalSearch = (q: string, limit?: number) =>
-  invoke<SearchHit[]>("global_search", { q, limit: limit ?? null });
+  invoke<SearchResult>("global_search", { q, limit: limit ?? null });
 
 // ============ CSV 导出（0.14.0） ============
 

@@ -1,6 +1,6 @@
 [package]
 name = "shiji"
-version = "0.14.0"
+version = "0.14.1"
 description = "拾级 · 个人成长桌面工具"
 edition = "2021"
 
