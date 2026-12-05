@@ -11,6 +11,7 @@ import {
   NotebookPen,
   Sprout,
   Target,
+  Search,
   Settings,
 } from "lucide-react";
 import TodayPage from "./pages/TodayPage";
@@ -26,6 +27,7 @@ import GoalsPage from "./pages/GoalsPage";
 import SkillsPage from "./pages/SkillsPage";
 import SettingsPage from "./pages/SettingsPage";
 import { ReminderBanner } from "./components/reminders/ReminderBanner";
+import { SearchOverlay } from "./components/search/SearchOverlay";
 import { useThemeStore } from "./theme/useTheme";
 
 /** 每个模块一个色相：导航选中、页标题短线、首块指标都取用 --chapter。 */
@@ -76,8 +78,20 @@ function Shell() {
             </NavLink>
           ))}
         </nav>
+        {/* 搜索是全局的，所以不归任何模块；放在导航底部，不挤动既有的行位置 */}
+        <button
+          type="button"
+          className="nav-search"
+          onClick={() => window.dispatchEvent(new Event("shiji:open-search"))}
+          aria-label="搜索全部内容"
+        >
+          <Search size={16} aria-hidden />
+          <span>搜索</span>
+          <kbd>⌘K</kbd>
+        </button>
       </aside>
       <main className="app-main">
+        <SearchOverlay />
         <ReminderBanner />
         <Routes>
           <Route path="/" element={<TodayPage />} />

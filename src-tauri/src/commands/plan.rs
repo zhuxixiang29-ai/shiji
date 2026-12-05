@@ -24,7 +24,7 @@ pub const PLAN_COLS: &str = "p.id, p.title, p.content, p.start_date, p.end_date,
      p.priority, p.note, p.week_start, p.source, p.source_batch, p.done_at, p.ord, \
      p.created_at, p.updated_at, p.track, p.goal_id, p.project_id, p.parent_id, p.progress, \
      p.estimate_minutes, \
-     (SELECT COALESCE(SUM(r.duration), 0) FROM TimerRecord r \
+     (SELECT CAST(ROUND(COALESCE(SUM(r.duration), 0)) AS INTEGER) FROM TimerRecord r \
         WHERE r.plan_id = p.id AND r.mode = 'focus' AND r.deleted_at IS NULL), \
      (SELECT COUNT(*) FROM Plan c WHERE c.parent_id = p.id AND c.deleted_at IS NULL), \
      (SELECT COUNT(*) FROM Plan c WHERE c.parent_id = p.id AND c.deleted_at IS NULL \

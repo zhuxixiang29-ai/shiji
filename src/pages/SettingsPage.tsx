@@ -12,6 +12,7 @@ import { NoteLinkList } from "../components/settings/NoteLinkList";
 import { VaultWatchPanel } from "../components/settings/VaultWatchPanel";
 import { AIToggle } from "../components/settings/AIToggle";
 import { ReminderPanel } from "../components/settings/ReminderPanel";
+import { ExportPanel } from "../components/settings/ExportPanel";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { vaultRescan, vaultStatus, VaultStatus, learningGuideImport } from "../lib/ipc";
@@ -174,6 +175,11 @@ export default function SettingsPage() {
         <div style={{ marginTop: "var(--space-3)" }}>
           <BackupPanel />
         </div>
+      </Card>
+
+      <Card>
+        <h3>导出表格</h3>
+        <ExportPanel />
       </Card>
 
       <Card>

@@ -305,7 +305,7 @@ pub fn stats_at(
 
     // 专注分钟：只统计本期内、focus 模式、未删除的记录
     out.focus_minutes = conn.query_row(
-        "SELECT COALESCE(SUM(duration), 0) FROM TimerRecord
+        "SELECT CAST(ROUND(COALESCE(SUM(duration), 0)) AS INTEGER) FROM TimerRecord
          WHERE deleted_at IS NULL AND mode = 'focus'
            AND substr(start_time, 1, 10) BETWEEN ?1 AND ?2",
         params![start_s, end_s],
@@ -394,7 +394,7 @@ pub fn stats_at(
 /// 目标在本期内的专注分钟（任务通过 goal_id 或所属项目挂上来，与目标详情口径一致）。
 fn goal_focus(conn: &Connection, goal_id: i64, start: &str, end: &str) -> CmdResult<i64> {
     Ok(conn.query_row(
-        "SELECT COALESCE(SUM(r.duration), 0) FROM TimerRecord r
+        "SELECT CAST(ROUND(COALESCE(SUM(r.duration), 0)) AS INTEGER) FROM TimerRecord r
          JOIN Plan t ON t.id = r.plan_id
          WHERE r.deleted_at IS NULL AND r.mode = 'focus'
            AND substr(r.start_time, 1, 10) BETWEEN ?1 AND ?2
@@ -662,7 +662,7 @@ pub fn heatmap_at(conn: &Connection, today: &str, days: i64) -> CmdResult<Vec<He
 
     let mut focus_map: HashMap<String, i64> = HashMap::new();
     let mut stmt = conn.prepare(
-        "SELECT substr(start_time, 1, 10) AS d, COALESCE(SUM(duration), 0) FROM TimerRecord
+        "SELECT substr(start_time, 1, 10) AS d, CAST(ROUND(COALESCE(SUM(duration), 0)) AS INTEGER) FROM TimerRecord
          WHERE deleted_at IS NULL AND mode = 'focus'
            AND substr(start_time, 1, 10) BETWEEN ?1 AND ?2
          GROUP BY d",
@@ -1331,6 +1331,41 @@ mod tests {
         assert_eq!(d3.focus_minutes, 50);
         assert_eq!(days[0].focus_minutes, 0);
         drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn fractional_focus_minutes_do_not_break_integer_reads() {
+        // 前端传的是浮点分钟，SQLite 会按 REAL 存；SUM 之后仍是 REAL，
+        // 而所有读口都按 i64 取，不显式转换就会整页「加载失败」。
+        let (db, dir) = temp_db("frac");
+        let p = add(&db, "看书", "2026-12-02", "2026-12-02");
+        create_record(
+            &db,
+            TimerCreate {
+                plan_id: Some(p.id),
+                start_time: "2026-12-02T09:00:00+08:00".into(),
+                end_time: "2026-12-02T09:12:30+08:00".into(),
+                duration: 12.5,
+                mode: "focus".into(),
+                note: None,
+            },
+        )
+        .unwrap();
+
+        let plans = crate::commands::plan::list_plans_with(
+            &db, None, None, None, None, None, None, None,
+        )
+        .unwrap();
+        let row = plans.iter().find(|x| x.id == p.id).unwrap();
+        assert_eq!(row.focus_minutes, 13);
+
+        let conn = db.0.lock().unwrap();
+        let stats = stats_at(&conn, "week", "2026-12-02", "2026-12-05").unwrap();
+        assert_eq!(stats.focus_minutes, 13);
+        let heat = heatmap_at(&conn, "2026-12-02", 7).unwrap();
+        let day = heat.iter().find(|h| h.date == "2026-12-02").unwrap();
+        assert_eq!(day.focus_minutes, 13);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

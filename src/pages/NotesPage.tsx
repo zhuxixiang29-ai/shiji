@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FileText, FolderOpen, Loader2, RefreshCw, Search, Sparkles } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -72,6 +72,18 @@ export default function NotesPage() {
       }
     })();
   }, [loadStats, loadRows]);
+
+  /**
+   * 从全局搜索点进来（?note=<相对路径>）：直接打开那一篇。
+   * 路径可能不在当前搜索范围里，所以不做「在列表里才打开」的限制 ——
+   * noteBody 找不到会自己报错，比静默停在第一篇更诚实。
+   */
+  const [params] = useSearchParams();
+  const deepNote = params.get("note");
+  useEffect(() => {
+    if (!deepNote) return;
+    setActive(deepNote);
+  }, [deepNote]);
 
   // 搜索防抖：300ms 后再查，输入过程中不打断
   useEffect(() => {

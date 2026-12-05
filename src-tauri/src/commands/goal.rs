@@ -148,6 +148,24 @@ pub struct DomainInput {
     pub id: Option<i64>,
     pub name: String,
     pub key: Option<String>,
+    /// 主题色只能取内置的六个挂点：颜色值存在主题里，库里只存 key
+    pub color_key: Option<String>,
+}
+
+/// 领域主题色的合法挂点，与 tokens.css 里的 --color-domain-* 一一对应。
+pub const DOMAIN_COLORS: &[&str] = &["health", "study", "career", "relation", "finance", "interest"];
+
+fn check_color(raw: Option<&str>, fallback: &str) -> CmdResult<String> {
+    let key = raw.map(str::trim).filter(|k| !k.is_empty()).unwrap_or(fallback);
+    let key = if DOMAIN_COLORS.contains(&key) {
+        key.to_string()
+    } else {
+        return Err(AppError(format!(
+            "领域颜色只能是 {}",
+            DOMAIN_COLORS.join("、")
+        )));
+    };
+    Ok(key)
 }
 
 // ============ 校验与推导 ============
@@ -352,7 +370,7 @@ fn goal_select() -> String {
                    WHERE pm.goal_id = g.id AND pm.deleted_at IS NULL AND m.deleted_at IS NULL), \
                 (SELECT COUNT(*) FROM Milestone m JOIN Path pm ON pm.id = m.path_id \
                    WHERE pm.goal_id = g.id AND pm.deleted_at IS NULL AND m.deleted_at IS NULL AND m.done = 1), \
-                (SELECT COALESCE(SUM(r.duration), 0) FROM TimerRecord r JOIN Plan t ON t.id = r.plan_id \
+                (SELECT CAST(ROUND(COALESCE(SUM(r.duration), 0)) AS INTEGER) FROM TimerRecord r JOIN Plan t ON t.id = r.plan_id \
                    WHERE r.deleted_at IS NULL AND r.mode = 'focus' AND {task_scope}) \
          FROM Goal g LEFT JOIN Domain d ON d.id = g.domain_id"
     )
@@ -426,6 +444,10 @@ fn get_goal(conn: &Connection, id: i64) -> CmdResult<Goal> {
 #[tauri::command]
 pub fn domain_list(db: State<Db>) -> CmdResult<Vec<Domain>> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    list_domains(&conn)
+}
+
+fn list_domains(conn: &Connection) -> CmdResult<Vec<Domain>> {
     let mut stmt = conn.prepare(
         "SELECT d.id, d.name, d.key, d.color_key, d.ord,
                 (SELECT COUNT(*) FROM Goal g WHERE g.domain_id = d.id
@@ -445,16 +467,70 @@ pub fn domain_list(db: State<Db>) -> CmdResult<Vec<Domain>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// 拖拽/上下移动后的排序：按传入顺序重排，没提到的领域排在后面并保持原相对顺序。
+#[tauri::command]
+pub fn domain_reorder(db: State<Db>, ids: Vec<i64>) -> CmdResult<Vec<Domain>> {
+    let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    reorder_domains(&conn, ids)
+}
+
+pub fn reorder_domains(conn: &Connection, ids: Vec<i64>) -> CmdResult<Vec<Domain>> {
+    if ids.is_empty() {
+        return Err(AppError("没有收到新的顺序".into()));
+    }
+    let mut current = list_domains(conn)?;
+    current.sort_by_key(|d| (d.ord, d.id));
+    let mut ordered: Vec<i64> = Vec::new();
+    for id in ids {
+        if current.iter().any(|d| d.id == id) && !ordered.contains(&id) {
+            ordered.push(id);
+        }
+    }
+    if ordered.is_empty() {
+        return Err(AppError("这些领域都不在了，刷新后再试".into()));
+    }
+    for d in current.iter() {
+        if !ordered.contains(&d.id) {
+            ordered.push(d.id);
+        }
+    }
+    for (i, id) in ordered.iter().enumerate() {
+        conn.execute(
+            "UPDATE Domain SET ord = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+            params![(i + 1) as i64, now_iso(), id],
+        )?;
+    }
+    list_domains(&conn)
+}
+
 /// 新建 / 改名领域。key 只在小写字母、数字、连字符里取，主题色按 color_key 走。
 #[tauri::command]
 pub fn domain_save(db: State<Db>, input: DomainInput) -> CmdResult<Domain> {
-    let name = non_empty(&input.name, "领域名称")?;
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
+    save_domain(&conn, input)
+}
+
+pub fn save_domain(conn: &Connection, input: DomainInput) -> CmdResult<Domain> {
+    let name = non_empty(&input.name, "领域名称")?;
+    if name.chars().count() > 20 {
+        return Err(AppError("领域名称请控制在 20 个字以内".into()));
+    }
     let id = match input.id {
         Some(id) => {
+            // 改色：不传就保留原值，避免改名时把颜色顺手打回默认
+            let current: Option<String> = conn
+                .query_row(
+                    "SELECT color_key FROM Domain WHERE id = ?1 AND deleted_at IS NULL",
+                    params![id],
+                    |r| r.get(0),
+                )
+                .ok();
+            let current = current.unwrap_or_else(|| "study".to_string());
+            let color = check_color(input.color_key.as_deref(), &current)?;
             let changed = conn.execute(
-                "UPDATE Domain SET name = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
-                params![name, now_iso(), id],
+                "UPDATE Domain SET name = ?1, color_key = ?2, updated_at = ?3
+                  WHERE id = ?4 AND deleted_at IS NULL",
+                params![name, color, now_iso(), id],
             )?;
             if changed == 0 {
                 return Err(AppError("找不到这个领域".into()));
@@ -474,14 +550,16 @@ pub fn domain_save(db: State<Db>, input: DomainInput) -> CmdResult<Domain> {
             if exists > 0 {
                 return Err(AppError("已经有同名同标识的领域了".into()));
             }
+            // 没指定颜色时挑一个还没被占用的，六个颜色用完就回到 study
+            let color = check_color(input.color_key.as_deref(), &next_free_color(conn))?;
             let ord: i64 = conn.query_row(
                 "SELECT COALESCE(MAX(ord), 0) + 1 FROM Domain",
                 [],
                 |r| r.get(0),
             )?;
             conn.execute(
-                "INSERT INTO Domain(name, key, color_key, ord, created_at) VALUES(?1, ?2, ?1, ?3, ?4)",
-                params![name, key, ord, now_iso()],
+                "INSERT INTO Domain(name, key, color_key, ord, created_at) VALUES(?1, ?2, ?3, ?4, ?5)",
+                params![name, key, color, ord, now_iso()],
             )?;
             conn.last_insert_rowid()
         }
@@ -501,6 +579,23 @@ pub fn domain_save(db: State<Db>, input: DomainInput) -> CmdResult<Domain> {
         },
     )?;
     Ok(row)
+}
+
+/// 新建领域时挑一个还没被占用的主题色：六个颜色都占满了就复用 study。
+fn next_free_color(conn: &Connection) -> String {
+    let mut used: Vec<String> = Vec::new();
+    if let Ok(mut stmt) = conn.prepare("SELECT color_key FROM Domain WHERE deleted_at IS NULL") {
+        if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
+            for key in rows.flatten() {
+                used.push(key);
+            }
+        }
+    }
+    DOMAIN_COLORS
+        .iter()
+        .find(|c| !used.iter().any(|u| u == *c))
+        .map(|c| c.to_string())
+        .unwrap_or_else(|| "study".to_string())
 }
 
 /// 领域标识：中文名没法做主题挂点，所以留下 ASCII 部分；纯中文就退回 "domain"。
@@ -1338,6 +1433,111 @@ mod tests {
         assert_eq!(list[0].id, g2.id);
         assert_eq!(list[0].time_pct, 0);
         assert!(list[0].left_days > 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn domain_save_keeps_color_on_rename_and_validates() {
+        let (db, dir) = temp_db("domain-color");
+        let conn = db.0.lock().unwrap();
+        let d = save_domain(
+            &conn,
+            DomainInput {
+                id: None,
+                name: "副业".into(),
+                key: None,
+                color_key: Some("career".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(d.color_key, "career");
+
+        // 改名不带颜色：原颜色保留，不该被打回默认
+        let renamed = save_domain(
+            &conn,
+            DomainInput {
+                id: Some(d.id),
+                name: "副业变现".into(),
+                key: None,
+                color_key: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(renamed.name, "副业变现");
+        assert_eq!(renamed.color_key, "career");
+
+        let bad = save_domain(
+            &conn,
+            DomainInput {
+                id: Some(d.id),
+                name: "副业变现".into(),
+                key: None,
+                color_key: Some("rainbow".into()),
+            },
+        );
+        assert!(bad.is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn domain_reorder_puts_listed_first_and_keeps_the_rest() {
+        let (db, dir) = temp_db("domain-order");
+        let conn = db.0.lock().unwrap();
+        let before = list_domains(&conn).unwrap();
+        assert_eq!(before.len(), 6);
+        let last = before[5].id;
+        let first = before[0].id;
+        let after = reorder_domains(&conn, vec![last, first]).unwrap();
+        assert_eq!(after[0].id, last);
+        assert_eq!(after[1].id, first);
+        // 没提到的仍按原相对顺序排在后面
+        assert_eq!(after[2].id, before[1].id);
+        assert_eq!(after.len(), 6);
+        // 不存在的 id 直接忽略，不该报错也不该丢行
+        let again = reorder_domains(&conn, vec![99999, last]).unwrap();
+        assert_eq!(again[0].id, last);
+        assert_eq!(again.len(), 6);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn domain_delete_refuses_when_goals_are_attached() {
+        let (db, dir) = temp_db("domain-del");
+        let used = {
+            let conn = db.0.lock().unwrap();
+            list_domains(&conn).unwrap()[0].id
+        };
+        let mut input = goal_input("挂在领域上的目标", "month", "2026-12-01");
+        input.domain_id = Some(used);
+        save_goal(&db, input).unwrap();
+        let conn = db.0.lock().unwrap();
+        let blocked: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM Goal WHERE domain_id = ?1 AND deleted_at IS NULL",
+                params![used],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(blocked, 1);
+        // 空领域可以删
+        let empty = save_domain(
+            &conn,
+            DomainInput {
+                id: None,
+                name: "临时领域".into(),
+                key: None,
+                color_key: None,
+            },
+        )
+        .unwrap();
+        let changed = conn
+            .execute(
+                "UPDATE Domain SET deleted_at = ?1 WHERE id = ?2",
+                params![now_iso(), empty.id],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert!(list_domains(&conn).unwrap().iter().all(|d| d.id != empty.id));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

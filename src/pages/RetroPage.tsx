@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -78,6 +79,22 @@ export default function RetroPage() {
 
   const [heat, setHeat] = useState<HeatDay[]>([]);
   const [aheads, setAheads] = useState<GoalAhead[]>([]);
+
+  /**
+   * 从全局搜索点进来（?kind=week&start=2026-11-30）：直接落到那一期。
+   * 只在首次挂载时读一次，之后用户自己翻页不再被 URL 拽回来。
+   */
+  const [params] = useSearchParams();
+  const deepApplied = useRef(false);
+  useEffect(() => {
+    if (deepApplied.current) return;
+    const k = params.get("kind");
+    const start = params.get("start");
+    if (!k && !start) return;
+    deepApplied.current = true;
+    if (k === "day" || k === "week" || k === "month") setKind(k);
+    if (start) setAnchor(start);
+  }, [params]);
 
   /** 只有用户改过才触发自动保存，避免载入时把空内容写成一份复盘 */
   const dirty = useRef(false);

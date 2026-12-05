@@ -671,8 +671,15 @@ export const METRIC_SOURCE_LABEL: Record<MetricSource, string> = {
 };
 
 export const domainList = () => invoke<Domain[]>("domain_list");
-export const domainSave = (input: { id?: number; name: string; key?: string | null }) =>
-  invoke<Domain>("domain_save", { input });
+export const domainSave = (input: {
+  id?: number;
+  name: string;
+  key?: string | null;
+  colorKey?: string | null;
+}) =>
+  invoke<Domain>("domain_save", {
+    input: { ...input, color_key: input.colorKey ?? null },
+  });
 export const domainDelete = (id: number) => invoke<void>("domain_delete", { id });
 
 export const goalList = (args: {
@@ -1448,3 +1455,146 @@ export const statsHeatmap = (days?: number) =>
   invoke<HeatDay[]>("stats_heatmap", { days: days ?? null });
 
 export const goalAchievements = () => invoke<GoalAhead[]>("goal_achievements");
+
+// ============ 模板与复制上周（0.14.0） ============
+
+export interface TemplateItem {
+  id: number;
+  template_id: number;
+  parent_id: number | null;
+  title: string;
+  content: string | null;
+  note: string | null;
+  priority: number;
+  estimate_minutes: number | null;
+  track: PlanTrack;
+  /** 从应用起始日算起的天数偏移 */
+  start_offset: number;
+  /** 持续天数；0 = 当天结束 */
+  span_days: number;
+  /** 标签 id；应用时已失效的自动跳过 */
+  tags: number[];
+  ord: number;
+}
+
+export interface Template {
+  id: number;
+  name: string;
+  note: string | null;
+  /** manual（手写）| week（从某一周打包） */
+  source: "manual" | "week";
+  use_count: number;
+  last_used_at: string | null;
+  ord: number;
+  created_at: string;
+  updated_at: string | null;
+  item_count: number;
+  items: TemplateItem[];
+}
+
+/** 保存时的条目：父子关系用「在本数组里的下标」表达，只允许指向前面的条目 */
+export interface TemplateItemInput {
+  title: string;
+  content?: string | null;
+  note?: string | null;
+  priority?: number;
+  estimate_minutes?: number | null;
+  track?: PlanTrack;
+  start_offset?: number;
+  span_days?: number;
+  tags?: number[];
+  parent_index?: number | null;
+}
+
+export interface TemplateInput {
+  id?: number | null;
+  name: string;
+  note?: string | null;
+  items: TemplateItemInput[];
+  source?: "manual" | "week" | null;
+}
+
+export interface ApplyTemplateResult {
+  template_id: number;
+  created: number[];
+  start_date: string;
+}
+
+export interface CopyWeekResult {
+  source_week: string;
+  target_week: string;
+  created: number[];
+  skipped: number;
+}
+
+export const templateList = () => invoke<Template[]>("template_list");
+export const templateGet = (id: number) => invoke<Template>("template_get", { id });
+export const templateSave = (input: TemplateInput) =>
+  invoke<Template>("template_save", { input });
+export const templateDelete = (id: number) => invoke<void>("template_delete", { id });
+/** startDate 不给就按今天展开；返回新建的任务 id */
+export const templateApply = (id: number, startDate?: string | null) =>
+  invoke<ApplyTemplateResult>("template_apply", { id, startDate: startDate ?? null });
+/** 把某一周（默认本周）的任务整体存成模板 */
+export const templateFromWeek = (name: string, weekStart?: string | null) =>
+  invoke<Template>("template_from_week", { name, weekStart: weekStart ?? null });
+export const templateFromPlans = (name: string, planIds: number[]) =>
+  invoke<Template>("template_from_plans", { name, planIds });
+/** 把上周没取消的任务搬到 targetWeek（默认本周）；同名已存在的会跳过 */
+export const planCopyLastWeek = (targetWeek?: string | null) =>
+  invoke<CopyWeekResult>("plan_copy_last_week", { targetWeek: targetWeek ?? null });
+export const weekBounds = (monday: string) =>
+  invoke<[string, string]>("week_bounds", { monday });
+
+// ============ 全局搜索（0.14.0） ============
+
+export type SearchKind = "plan" | "note" | "diary" | "retro" | "goal";
+
+export interface SearchHit {
+  kind: SearchKind;
+  /** 任务/日记/复盘/目标为数字 id 的字符串；笔记为 vault 相对路径 */
+  id: string;
+  title: string;
+  snippet: string;
+  date: string;
+  extra: string | null;
+  /** 打开时需要的额外定位参数：目前只有复盘用（day / week / month） */
+  sub: string | null;
+  /** 0 标题完全相同、1 标题开头、2 标题包含、3 仅正文包含 */
+  score: number;
+}
+
+export const globalSearch = (q: string, limit?: number) =>
+  invoke<SearchHit[]>("global_search", { q, limit: limit ?? null });
+
+// ============ CSV 导出（0.14.0） ============
+
+export interface CsvResult {
+  path: string;
+  rows: number;
+}
+
+/** path 由调用方用保存对话框取到；没扩展名会自动补 .csv */
+export const planExportCsv = (args: {
+  path: string;
+  from?: string | null;
+  to?: string | null;
+  track?: PlanTrack | null;
+  status?: PlanStatus | null;
+}) =>
+  invoke<CsvResult>("plan_export_csv", {
+    path: args.path,
+    from: args.from ?? null,
+    to: args.to ?? null,
+    track: args.track ?? null,
+    status: args.status ?? null,
+  });
+
+export const timerExportCsv = (args: { path: string; from?: string | null; to?: string | null }) =>
+  invoke<CsvResult>("timer_export_csv", {
+    path: args.path,
+    from: args.from ?? null,
+    to: args.to ?? null,
+  });
+
+export const domainReorder = (ids: number[]) => invoke<Domain[]>("domain_reorder", { ids });

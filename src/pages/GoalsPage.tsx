@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, Target, Trash2 } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
@@ -11,6 +11,7 @@ import { GoalFormDialog } from "../components/goals/GoalFormDialog";
 import { GoalDetailPanel } from "../components/goals/GoalDetailPanel";
 import { MetricDialog } from "../components/goals/MetricDialog";
 import { AttachPlansDialog } from "../components/goals/AttachPlansDialog";
+import { DomainManagerDialog } from "../components/goals/DomainManagerDialog";
 import { PathFormDialog } from "../components/paths/PathFormDialog";
 import {
   Domain,
@@ -74,6 +75,7 @@ export default function GoalsPage() {
   const [editingMetric, setEditingMetric] = useState<GoalMetric | null>(null);
   const [projectOpen, setProjectOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [domainOpen, setDomainOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Goal | null>(null);
 
   const loadDomains = useCallback(async () => {
@@ -102,12 +104,31 @@ export default function GoalsPage() {
     setCurrent(await goalGet(id));
   }, []);
 
+  /**
+   * 从全局搜索点进来（?goal=<id>）：先清掉筛选，再让 reload 优先选中这一条。
+   * 不清筛选的话，搜到的目标可能正好被「进行中 / 某个领域」滤掉，
+   * 用户点进来会看到一个不相干的页面。
+   */
+  const [params] = useSearchParams();
+  const deepGoal = Number(params.get("goal")) || null;
+  const pendingGoal = useRef<number | null>(deepGoal);
+  const deepApplied = useRef(false);
+  useEffect(() => {
+    if (!deepGoal || deepApplied.current) return;
+    deepApplied.current = true;
+    pendingGoal.current = deepGoal;
+    setPeriod("all");
+    setStatusTab("all");
+    setDomainId(null);
+  }, [deepGoal]);
+
   const reload = useCallback(
     async (keepId?: number) => {
       setError(null);
       try {
         const list = await loadList();
-        const want = keepId ?? current?.goal.id ?? list[0]?.id;
+        const want = keepId ?? pendingGoal.current ?? current?.goal.id ?? list[0]?.id;
+        pendingGoal.current = null;
         if (want && list.some((g) => g.id === want)) await loadDetail(want);
         else if (list.length > 0) await loadDetail(list[0].id);
         else setCurrent(null);
@@ -235,6 +256,9 @@ export default function GoalsPage() {
       <header className="page-header">
         <h2 className="riso-title">目标</h2>
         <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+          <Button variant="ghost" onClick={() => setDomainOpen(true)}>
+            管理领域
+          </Button>
           <Button variant="ghost" onClick={() => setAttachOpen(true)}>
             <Target size={16} aria-hidden />
             未挂目标的计划
@@ -425,6 +449,18 @@ export default function GoalsPage() {
           onCreated={() => void refreshCurrent()}
         />
       )}
+
+      <DomainManagerDialog
+        open={domainOpen}
+        domains={domains}
+        onClose={() => setDomainOpen(false)}
+        onReload={loadDomains}
+        onChanged={() => {
+          // 删掉的领域如果正在筛选，筛选要跟着失效，否则列表会空空如也
+          if (domainId !== null && !domains.some((d) => d.id === domainId)) setDomainId(null);
+          void refreshCurrent();
+        }}
+      />
 
       <AttachPlansDialog
         open={attachOpen}

@@ -27,8 +27,21 @@ const CLICLICK = path.join(os.homedir(), ".local", "bin", "cliclick");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const DEV = "http://localhost:1420";
 
-const NAV = ["今日", "计划", "复习", "日记", "周报", "历史", "目标", "技能", "设置"];
-const ROUTE = ["/", "/plans", "/timer", "/review", "/diary", "/weekly", "/history", "/paths", "/skills", "/settings"];
+const NAV = ["今日", "计划", "复习", "日记", "笔记", "周报", "复盘", "历史", "目标", "技能", "设置"];
+// 顺序必须与 NAV 一一对应：浏览器路线直接用这个下标取路由
+const ROUTE = [
+  "/",
+  "/plans",
+  "/review",
+  "/diary",
+  "/notes",
+  "/weekly",
+  "/retro",
+  "/history",
+  "/goals",
+  "/skills",
+  "/settings",
+];
 const ROW_Y0 = 132; // 首行中心相对窗口顶部的偏移（点）
 const ROW_H = 46; // 行距（点）
 const NAV_X = 83; // 点击落在图标与文字之间

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { FileUp, Plus, Tags } from "lucide-react";
+import { FileUp, LayoutTemplate, Plus, Tags } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Dialog } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -12,6 +12,7 @@ import { PlanFormDialog } from "../components/plan/PlanFormDialog";
 import { PostponeDialog } from "../components/plan/PostponeDialog";
 import { PlanEventsDialog } from "../components/plan/PlanEventsDialog";
 import { TagManagerDialog } from "../components/plan/TagManagerDialog";
+import { TemplateDialog } from "../components/plan/TemplateDialog";
 import { FocusWorkbench } from "../components/focus/FocusWorkbench";
 import { AttachPlansDialog } from "../components/goals/AttachPlansDialog";
 import {
@@ -27,6 +28,8 @@ import {
   PlanTag,
   PlanTrack,
   Reminder,
+  ApplyTemplateResult,
+  CopyWeekResult,
   planCreate,
   planDelete,
   planList,
@@ -95,6 +98,7 @@ export default function PlansPage() {
   const [postponing, setPostponing] = useState<Plan | null>(null);
   const [eventsPlan, setEventsPlan] = useState<Plan | null>(null);
   const [tagOpen, setTagOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ planId: number; nonce: number } | null>(null);
@@ -295,6 +299,24 @@ export default function PlansPage() {
     }
   };
 
+  /**
+   * 模板排完或复制完：重新拉列表，并把第一条新任务照亮 ——
+   * 生成的东西要立刻看得见，否则用户不知道刚才做了什么。
+   */
+  const afterBulkCreate = async (result: ApplyTemplateResult | CopyWeekResult) => {
+    await load();
+    const first = result.created[0];
+    if (!first) return;
+    setFilter("all");
+    window.setTimeout(() => {
+      const el = document.querySelector(`[data-plan-id="${first}"]`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightId(first);
+      window.setTimeout(() => setHighlightId(null), 3000);
+    }, 120);
+  };
+
   const sendToFocus = (plan: Plan) => {
     setFocusTarget({ planId: plan.id, nonce: Date.now() });
     dockRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -452,6 +474,10 @@ export default function PlansPage() {
           )}
         </div>
         <div className="plan-filter-group plan-filter-actions">
+          <Button variant="ghost" onClick={() => setTemplateOpen(true)}>
+            <LayoutTemplate size={16} aria-hidden />
+            模板与重复
+          </Button>
           <Button variant="ghost" onClick={() => setTagOpen(true)}>
             <Tags size={15} aria-hidden />
             标签管理
@@ -600,6 +626,13 @@ export default function PlansPage() {
         open={eventsPlan !== null}
         plan={eventsPlan}
         onClose={() => setEventsPlan(null)}
+      />
+
+      <TemplateDialog
+        open={templateOpen}
+        onClose={() => setTemplateOpen(false)}
+        onApplied={afterBulkCreate}
+        defaultWeek={groups[0]?.[0] ?? undefined}
       />
 
       <TagManagerDialog

@@ -133,7 +133,7 @@ pub fn board(db: &Db) -> CmdResult<TodayBoard> {
     // 组 → 优先级 → 预计耗时短的先（无估时的排后面） → 截止日 → 新录的在前
     let sql = "SELECT p.id, p.title, p.status, p.priority, p.start_date, p.end_date,
                       p.estimate_minutes, p.progress,
-                      (SELECT COALESCE(SUM(r.duration), 0) FROM TimerRecord r
+                      (SELECT CAST(ROUND(COALESCE(SUM(r.duration), 0)) AS INTEGER) FROM TimerRecord r
                          WHERE r.plan_id = p.id AND r.mode = 'focus' AND r.deleted_at IS NULL),
                       p.goal_id, g.title, d.key, d.name
                FROM Plan p
