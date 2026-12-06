@@ -62,17 +62,6 @@ export function mergePlanBlock(current: string, block: string): string {
   return trimmed ? `${trimmed}\n\n${block}` : block;
 }
 
-export function planSuggestionBlock(
-  items: { title: string; end_date: string }[],
-  max = 10,
-): string {
-  if (items.length === 0) return "";
-  const lines = items
-    .slice(0, max)
-    .map((it) => `- [计划] ${it.title}（${it.end_date} 截止）`);
-  if (items.length > max) lines.push(`- 另有 ${items.length - max} 条没列出，去计划页看全部`);
-  return `${PLAN_MARK}\n接着推进这几条：\n${lines.join("\n")}`;
-}
 
 /** 空量化统计：模板要求「没有数据的填 0」，所以默认就是 0 而不是空。 */
 export function emptyMetrics() {

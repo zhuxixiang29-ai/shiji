@@ -3,16 +3,17 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { CountUp } from "../ui/CountUp";
 import { EmptyState } from "../ui/EmptyState";
-import { PLAN_PRIORITY_LABEL, PlanWeekStats, TimerStats, WeeklyData } from "../../lib/ipc";
+import { NextPlanPreview, PLAN_PRIORITY_LABEL, PlanWeekStats, TimerStats, WeeklyData } from "../../lib/ipc";
 import { prettyDate } from "../../lib/date";
 import { fmtMinutes } from "../../lib/format";
 
 interface Props {
   data: WeeklyData;
   planStats: PlanWeekStats | null;
+  /** 「下周工作计划」该带的那一段：优先下周已排，下周没排则退回本周未完成 */
+  nextPlan: NextPlanPreview | null;
   focus: TimerStats | null;
   onTakePlanSuggestions: () => void;
-  suggestionCount: number;
 }
 
 /**
@@ -21,7 +22,7 @@ interface Props {
  * 这些是填周报时的参考材料，不是模板要求的正文。收进折叠区，
  * 打开周报先看到的是要交给导师的那张表，而不是六张统计卡。
  */
-export function WeeklyRawData({ data, planStats, focus, onTakePlanSuggestions, suggestionCount }: Props) {
+export function WeeklyRawData({ data, planStats, nextPlan, focus, onTakePlanSuggestions }: Props) {
   const navigate = useNavigate();
   const totalMinutes = data.study_sessions.reduce((n, s) => n + s.minutes, 0);
   const focusMinutes = focus?.focus_minutes ?? 0;
@@ -72,13 +73,15 @@ export function WeeklyRawData({ data, planStats, focus, onTakePlanSuggestions, s
               ))}
             </div>
 
-            {suggestionCount > 0 && (
+            {nextPlan && nextPlan.count > 0 && (
               <div className="weekly-inline-action">
                 <Button variant="ghost" onClick={onTakePlanSuggestions}>
-                  带入下周计划
+                  {nextPlan.from_next_week ? "带入下周计划" : "带入本周未完成"}
                 </Button>
                 <span className="muted">
-                  把 {suggestionCount} 条未完成计划写进「五、下周工作计划」，已有的字保留
+                  {nextPlan.from_next_week
+                    ? `把下周已排的 ${nextPlan.count} 条写进「五、下周工作计划」，已有的字保留`
+                    : `下周还没排计划，先把本周没做完的 ${nextPlan.count} 条带进去，已有的字保留`}
                 </span>
               </div>
             )}

@@ -818,6 +818,17 @@ mod tests {
         apply_status(&conn, id, "done").unwrap();
     }
 
+    /// 完成时间是写死的：`done()` 用「此刻」，而热力图按 done_at 的日期归档，
+    /// 过了那天测试就会失配（12-05 写的用例，12-06 跑就挂了）。
+    fn done_on(db: &Db, id: i64, at: &str) {
+        let conn = db.0.lock().unwrap();
+        conn.execute(
+            "UPDATE Plan SET status = 'done', done_at = ?2 WHERE id = ?1",
+            params![id, at],
+        )
+        .unwrap();
+    }
+
     fn add_event(db: &Db, plan_id: i64, kind: &str, reason: &str, at: &str) {
         let conn = db.0.lock().unwrap();
         conn.execute(
@@ -1320,7 +1331,7 @@ mod tests {
     fn heatmap_fills_every_day_in_range() {
         let (db, dir) = temp_db("heatmap");
         let p = add(&db, "做完了的", "2026-12-01", "2026-12-05");
-        done(&db, p.id);
+        done_on(&db, p.id, "2026-12-05T10:00:00+08:00");
         add_focus(&db, Some(p.id), "2026-12-03", 50, "focus");
         let conn = db.0.lock().unwrap();
         let days = heatmap_at(&conn, "2026-12-05", 7).unwrap();

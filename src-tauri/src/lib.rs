@@ -161,6 +161,7 @@ pub fn run() {
             commands::weekly::weekly_report_save,
             commands::weekly::weekly_report_list,
             commands::weekly::week_plan_stats,
+            commands::weekly::week_next_plan_preview,
             commands::weekly::week_report_apply_suggestions,
             commands::weekly_form::week_form_get,
             commands::weekly_form::week_form_save,

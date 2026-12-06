@@ -16,6 +16,7 @@ import { WeeklyRawData } from "../components/weekly/WeeklyRawData";
 import { mondayOf, prettyWeek, shiftDate, toDateString } from "../lib/date";
 import {
   BusinessLine,
+  NextPlanPreview,
   PlanWeekStats,
   ReportProfile,
   TimerStats,
@@ -34,15 +35,12 @@ import {
   weekFormReopen,
   weekFormSave,
   weekFormSubmit,
+  weekNextPlanPreview,
   weekPlanStats,
   weekReportExport,
   weeklyData,
 } from "../lib/ipc";
-import {
-  computeHints,
-  mergePlanBlock,
-  planSuggestionBlock,
-} from "../lib/weeklyForm";
+import { computeHints, mergePlanBlock } from "../lib/weeklyForm";
 
 /** 二、量化统计的七项数字 + 一项文本，顺序与模板表头一致 */
 const METRIC_FIELDS: { key: keyof WeekPayload["metrics"]; label: string }[] = [
@@ -100,6 +98,8 @@ export default function WeeklyPage() {
   const [baseline, setBaseline] = useState("");
   const [data, setData] = useState<WeeklyData | null>(null);
   const [planStats, setPlanStats] = useState<PlanWeekStats | null>(null);
+  // 「下周工作计划」这一段该写什么，由后端统一生成，前端只负责插入
+  const [nextPlan, setNextPlan] = useState<NextPlanPreview | null>(null);
   const [focus, setFocus] = useState<TimerStats | null>(null);
   const [activeLines, setActiveLines] = useState<BusinessLine[]>([]);
 
@@ -115,10 +115,11 @@ export default function WeeklyPage() {
     setError(null);
     setActionError(null);
     try {
-      const [nextForm, weekData, plans, focusStats, lines] = await Promise.all([
+      const [nextForm, weekData, plans, nextPlans, focusStats, lines] = await Promise.all([
         weekFormGet(target),
         weeklyData(target).catch(() => null),
         weekPlanStats(target).catch(() => null),
+        weekNextPlanPreview(target).catch(() => null),
         timerStats(target, shiftDate(target, 6)).catch(() => null),
         businessLineList().catch(() => [] as BusinessLine[]),
       ]);
@@ -129,6 +130,7 @@ export default function WeeklyPage() {
       setWeekStart(nextForm.week_start);
       setData(weekData);
       setPlanStats(plans);
+      setNextPlan(nextPlans);
       setFocus(focusStats);
     } catch (e) {
       setForm(null);
@@ -276,10 +278,9 @@ export default function WeeklyPage() {
   };
 
   const applyPlanSuggestions = () => {
-    if (!planStats || planStats.items.length === 0) return;
-    const block = planSuggestionBlock(planStats.items);
+    if (!nextPlan || nextPlan.count === 0) return;
     setPayload((prev) =>
-      prev ? { ...prev, next_plan: mergePlanBlock(prev.next_plan, block) } : prev,
+      prev ? { ...prev, next_plan: mergePlanBlock(prev.next_plan, nextPlan.text) } : prev,
     );
   };
 
@@ -488,9 +489,11 @@ export default function WeeklyPage() {
             title="下周工作计划"
             note="带数量或时间，能落到动作上"
             extra={
-              planStats && planStats.items.length > 0 ? (
+              nextPlan && nextPlan.count > 0 ? (
                 <Button variant="ghost" onClick={applyPlanSuggestions} disabled={locked}>
-                  带入计划（{planStats.items.length}）
+                  {nextPlan.from_next_week
+                    ? `带入下周计划（${nextPlan.count}）`
+                    : `带入本周未完成（${nextPlan.count}）`}
                 </Button>
               ) : undefined
             }
@@ -543,8 +546,8 @@ export default function WeeklyPage() {
               <WeeklyRawData
                 data={data}
                 planStats={planStats}
+                nextPlan={nextPlan}
                 focus={focus}
-                suggestionCount={planStats?.items.length ?? 0}
                 onTakePlanSuggestions={applyPlanSuggestions}
               />
             ) : (

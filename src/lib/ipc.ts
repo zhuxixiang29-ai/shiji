@@ -236,6 +236,19 @@ export interface PlanWeekItem {
   overdue: boolean;
 }
 
+/** 「下周工作计划」现成的一段文本：优先下周已排，下周没排则退回本周未完成 */
+export interface NextPlanPreview {
+  text: string;
+  count: number;
+  /** true：来自下周已排的计划；false：下周还没排，退回本周没做完的 */
+  from_next_week: boolean;
+  /** from_next_week 为 true 时是下周区间，否则是本周区间 */
+  week_start: string;
+  week_end: string;
+  /** 本周还有几条没完成 */
+  pending_this_week: number;
+}
+
 export interface PlanWeekStats {
   week_start: string;
   week_end: string;
@@ -827,6 +840,9 @@ export const weekReportApplySuggestions = (
 
 export const weekPlanStats = (weekStart: string) =>
   invoke<PlanWeekStats>("week_plan_stats", { weekStart });
+
+export const weekNextPlanPreview = (weekStart: string) =>
+  invoke<NextPlanPreview>("week_next_plan_preview", { weekStart });
 
 export const weeklyReportList = (keyword?: string) =>
   invoke<WeeklyReport[]>("weekly_report_list", { keyword: keyword ?? null });

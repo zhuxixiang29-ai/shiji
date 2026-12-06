@@ -282,33 +282,88 @@ pub fn plan_week_stats(db: &Db, week_start: &str) -> CmdResult<PlanWeekStats> {
 }
 
 /// 把统计变成两段建议文字。本周没有计划时两段都为空，不往周报里塞空块。
-fn plan_blocks(stats: &PlanWeekStats) -> PlanBlocks {
-    if stats.total == 0 {
-        return PlanBlocks::default();
+/// 「下周工作计划」到底带哪一批计划。
+///
+/// 优先带**下周已排**的计划——这一栏写的就是下周要做什么。下周还没排时，
+/// 才退回**本周没做完**的条目（它也是下周确实要接着推的事），并把开头写明，
+/// 免得读者以为是下周的排期。
+struct NextPlanPick {
+    items: Vec<PlanWeekItem>,
+    from_next: bool,
+    week_start: String,
+    week_end: String,
+}
+
+fn pick_next_plan(db: &Db, cur: &PlanWeekStats) -> CmdResult<NextPlanPick> {
+    let start = shift_date_str(&cur.week_start, 7)?;
+    let end = shift_date_str(&cur.week_end, 7)?;
+    let next = plan_week_stats(db, &start)?;
+    if !next.items.is_empty() {
+        return Ok(NextPlanPick {
+            items: next.items,
+            from_next: true,
+            week_start: start,
+            week_end: end,
+        });
     }
-    let percent = stats.rate.unwrap_or(0.0) * 100.0;
-    let mut issues = format!(
-        "{PLAN_BLOCK_MARK}\n- 计划完成率 {percent:.0}%（完成 {} / 共 {}）",
-        stats.done, stats.total
-    );
-    if stats.overdue > 0 {
-        issues.push_str(&format!("\n- 逾期未完成 {} 条", stats.overdue));
+    Ok(NextPlanPick {
+        items: cur.items.clone(),
+        from_next: false,
+        week_start: start,
+        week_end: end,
+    })
+}
+
+/// `2026-12-07` → `12/7`，块里写周区间用。
+fn month_day(date: &str) -> String {
+    NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map(|d| d.format("%-m/%-d").to_string())
+        .unwrap_or_else(|_| date.to_string())
+}
+
+fn plan_blocks(stats: &PlanWeekStats, pick: &NextPlanPick) -> PlanBlocks {
+    // 完成率与逾期讲的是本周，跟「下周计划」无关，所以照旧用本周统计
+    let mut issues = String::new();
+    if stats.total > 0 {
+        let percent = stats.rate.unwrap_or(0.0) * 100.0;
+        issues = format!(
+            "{PLAN_BLOCK_MARK}\n- 计划完成率 {percent:.0}%（完成 {} / 共 {}）",
+            stats.done, stats.total
+        );
+        if stats.overdue > 0 {
+            issues.push_str(&format!("\n- 逾期未完成 {} 条", stats.overdue));
+        }
     }
 
     let mut next_plan = String::new();
-    if !stats.items.is_empty() {
+    if !pick.items.is_empty() {
         next_plan.push_str(PLAN_BLOCK_MARK);
-        next_plan.push_str("\n接着推进这几条：");
-        for item in stats.items.iter().take(MAX_BLOCK_ITEMS) {
+        if pick.from_next {
+            next_plan.push_str(&format!(
+                "\n下周（{}–{}）已排：",
+                month_day(&pick.week_start),
+                month_day(&pick.week_end)
+            ));
+        } else {
+            next_plan.push_str("\n本周还没收尾，接着推进：");
+        }
+        for item in pick.items.iter().take(MAX_BLOCK_ITEMS) {
             next_plan.push_str(&format!(
                 "\n- [计划] {}（{} 截止）",
                 item.title, item.end_date
             ));
         }
-        if stats.items.len() > MAX_BLOCK_ITEMS {
+        if pick.items.len() > MAX_BLOCK_ITEMS {
             next_plan.push_str(&format!(
                 "\n- 另有 {} 条没列出，去计划页看全部",
-                stats.items.len() - MAX_BLOCK_ITEMS
+                pick.items.len() - MAX_BLOCK_ITEMS
+            ));
+        }
+        // 下周已经排了计划时，本周的欠账单独提醒一句，别让它悄悄消失
+        if pick.from_next && stats.pending > 0 {
+            next_plan.push_str(&format!(
+                "\n- 另外，本周还有 {} 条没完成，记得收尾",
+                stats.pending
             ));
         }
     }
@@ -580,7 +635,8 @@ fn generate_report(db: &Db, week_start_input: &str, force: bool) -> CmdResult<We
     let upcoming = pending_milestones(db, None, Some(&next_monday))?;
     let sections = build_sections(&data, &overdue, &upcoming, &today());
     let stats = plan_week_stats(db, &data.week_start)?;
-    let blocks = plan_blocks(&stats);
+    let pick = pick_next_plan(db, &stats)?;
+    let blocks = plan_blocks(&stats, &pick);
     let snapshot = snapshot_json(&data, overdue.len(), upcoming.len(), &stats);
     write_report(
         db,
@@ -689,7 +745,8 @@ fn apply_suggestions(db: &Db, week_start: &str, target: &str) -> CmdResult<Weekl
         None => generate_report(db, week_start, false)?,
     };
     let stats = plan_week_stats(db, &report.week_start)?;
-    let blocks = plan_blocks(&stats);
+    let pick = pick_next_plan(db, &stats)?;
+    let blocks = plan_blocks(&stats, &pick);
     if blocks.issues.is_empty() && blocks.next_plan.is_empty() {
         return Ok(report);
     }
@@ -715,6 +772,43 @@ fn apply_suggestions(db: &Db, week_start: &str, target: &str) -> CmdResult<Weekl
 #[tauri::command]
 pub fn week_plan_stats(db: State<Db>, week_start: String) -> CmdResult<PlanWeekStats> {
     plan_week_stats(db.inner(), &week_start)
+}
+
+/// 「下周工作计划」的一段现成文本，前端直接塞进输入框。
+///
+/// 块文本只在这里生成一份，前端不再自己拼——两处拼两套文案，早晚会不一致。
+#[derive(Debug, Serialize)]
+pub struct NextPlanPreview {
+    pub text: String,
+    /// 这段文本里有几条计划
+    pub count: usize,
+    /// true：来自下周已排的计划；false：下周没排，退回本周未完成的
+    pub from_next_week: bool,
+    /// 这段文本对应的周区间（from_next_week 为 true 时是下周）
+    pub week_start: String,
+    pub week_end: String,
+    /// 本周还有几条没完成，用于「下周已排 + 本周欠账」的提示
+    pub pending_this_week: i64,
+}
+
+fn next_plan_preview_at(db: &Db, week_start: &str) -> CmdResult<NextPlanPreview> {
+    let key = monday_of(week_start)?.format("%Y-%m-%d").to_string();
+    let cur = plan_week_stats(db, &key)?;
+    let pick = pick_next_plan(db, &cur)?;
+    let text = plan_blocks(&cur, &pick).next_plan;
+    Ok(NextPlanPreview {
+        count: pick.items.len(),
+        text,
+        from_next_week: pick.from_next,
+        week_start: pick.week_start,
+        week_end: pick.week_end,
+        pending_this_week: cur.pending,
+    })
+}
+
+#[tauri::command]
+pub fn week_next_plan_preview(db: State<Db>, week_start: String) -> CmdResult<NextPlanPreview> {
+    next_plan_preview_at(db.inner(), &week_start)
 }
 
 #[tauri::command]
@@ -1180,6 +1274,57 @@ mod tests {
         let applied = apply_suggestions(&db, &day(0), "next_plan").unwrap();
         assert!(applied.next_plan.contains("【来自计划模块】"));
         assert_eq!(applied.next_plan.matches("[计划] 补笔记").count(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn next_plan_block_prefers_next_week_plans() {
+        let (db, dir) = temp_db("next-plan-prefers");
+        seed_plan(&db, "本周没做完", "2026-12-04", "2026-12-05", 1, None);
+        seed_plan(&db, "下周排的甲", "2026-12-07", "2026-12-09", 1, None);
+        seed_plan(&db, "下周排的乙", "2026-12-10", "2026-12-12", 2, None);
+
+        let preview = next_plan_preview_at(&db, "2026-11-30").unwrap();
+        assert!(preview.from_next_week);
+        assert_eq!(preview.count, 2);
+        assert_eq!(preview.week_start, "2026-12-07");
+        assert!(preview.text.contains("下周（12/7–12/13）已排："));
+        assert!(preview.text.contains("[计划] 下周排的甲"));
+        assert!(preview.text.contains("[计划] 下周排的乙"));
+        // 本周没做完的不该混进「下周已排」清单，只留一句提醒
+        assert!(!preview.text.contains("[计划] 本周没做完"));
+        assert!(preview.text.contains("本周还有 1 条没完成"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn next_plan_block_falls_back_to_this_week_when_next_is_empty() {
+        let (db, dir) = temp_db("next-plan-fallback");
+        seed_plan(&db, "本周没做完", "2026-12-04", "2026-12-05", 1, None);
+
+        let preview = next_plan_preview_at(&db, "2026-11-30").unwrap();
+        assert!(!preview.from_next_week);
+        assert_eq!(preview.count, 1);
+        assert!(preview.text.contains("本周还没收尾，接着推进："));
+        assert!(preview.text.contains("[计划] 本周没做完"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn next_plan_block_works_when_this_week_is_empty() {
+        // 本周一条计划都没有、下周已经排好：以前 total==0 会把整块清空，现在只跳过完成率
+        let (db, dir) = temp_db("next-plan-only-next");
+        seed_plan(&db, "下周排的", "2026-12-08", "2026-12-09", 1, None);
+
+        let preview = next_plan_preview_at(&db, "2026-11-30").unwrap();
+        assert!(preview.from_next_week);
+        assert_eq!(preview.count, 1);
+        assert!(preview.text.contains("[计划] 下周排的"));
+
+        let stats = plan_week_stats(&db, "2026-11-30").unwrap();
+        let pick = pick_next_plan(&db, &stats).unwrap();
+        let blocks = plan_blocks(&stats, &pick);
+        assert!(blocks.issues.is_empty(), "本周没计划就不写完成率");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
