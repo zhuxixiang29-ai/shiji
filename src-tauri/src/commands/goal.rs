@@ -1048,22 +1048,28 @@ fn count_unlinked(conn: &Connection) -> CmdResult<i64> {
     )?)
 }
 
+/// 悬空计划列表。`PLAN_COLS` 里的列一律带 `p.` 前缀，所以外层必须也用 `Plan p`；
+/// 子查询里的 Path 不能再用 p，否则同名遮蔽。
+fn unlinked_plans(conn: &Connection, limit: i64) -> CmdResult<UnlinkedPlans> {
+    let total = count_unlinked(conn)?;
+    let sql = format!(
+        "SELECT {PLAN_COLS} FROM Plan p WHERE p.deleted_at IS NULL
+           AND p.status NOT IN ('done', 'cancelled')
+           AND p.goal_id IS NULL
+           AND (p.project_id IS NULL
+                OR (SELECT pt.goal_id FROM Path pt WHERE pt.id = p.project_id) IS NULL)
+         ORDER BY p.priority ASC, p.end_date ASC, p.id DESC LIMIT ?1"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![limit.max(1)], plan::row_to_plan)?;
+    let plans = rows.collect::<Result<Vec<_>, _>>()?;
+    Ok(UnlinkedPlans { total, plans })
+}
+
 #[tauri::command]
 pub fn plan_unlinked(db: State<Db>, limit: Option<i64>) -> CmdResult<UnlinkedPlans> {
     let conn = db.0.lock().map_err(|e| AppError(e.to_string()))?;
-    let total = count_unlinked(&conn)?;
-    let sql = format!(
-        "SELECT {PLAN_COLS} FROM Plan t WHERE t.deleted_at IS NULL
-           AND t.status NOT IN ('done', 'cancelled')
-           AND t.goal_id IS NULL
-           AND (t.project_id IS NULL
-                OR (SELECT p.goal_id FROM Path p WHERE p.id = t.project_id) IS NULL)
-         ORDER BY t.priority ASC, t.end_date ASC, t.id DESC LIMIT ?1"
-    );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(params![limit.unwrap_or(20).max(1)], plan::row_to_plan)?;
-    let plans = rows.collect::<Result<Vec<_>, _>>()?;
-    Ok(UnlinkedPlans { total, plans })
+    unlinked_plans(&conn, limit.unwrap_or(20))
 }
 
 /// 批量把计划挂到同一个目标：列表顶部「一键挂」用。
@@ -1218,6 +1224,47 @@ mod tests {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn unlinked_plans_lists_only_plans_without_goal() {
+        // 回归：这段 SQL 曾写成 `FROM Plan t` 却用 `p.` 前缀的列，
+        // 「把计划挂到目标」对话框一打开就整段「数据库错误: no such column p.id」。
+        let (db, dir) = temp_db("unlinked-list");
+        let g = save_goal(&db, goal_input("这一期的目标", "quarter", "2026-10-01")).unwrap();
+
+        let loose = add_plan(&db, "没挂目标", None);
+        add_plan(&db, "已挂目标", Some(g.id));
+
+        // 挂在「有目标的项目」上，不算悬空
+        let pid = {
+            let conn = db.0.lock().unwrap();
+            conn.execute(
+                "INSERT INTO Path(title, type, status, goal_id, kind)
+                 VALUES('项目', 'project', 'active', ?1, 'project')",
+                params![g.id],
+            )
+            .unwrap();
+            conn.last_insert_rowid()
+        };
+        create_plan(
+            &db,
+            PlanCreate {
+                title: "项目里的".into(),
+                start_date: Some("2026-12-04".into()),
+                project_id: Some(pid),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let conn = db.0.lock().unwrap();
+        let out = unlinked_plans(&conn, 20).unwrap();
+        assert_eq!(out.total, 1);
+        assert_eq!(out.plans.len(), 1);
+        assert_eq!(out.plans[0].id, loose.id);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
