@@ -3736,7 +3736,7 @@ dependencies = [
 
 [[package]]
 name = "shiji"
-version = "0.14.4"
+version = "0.14.5"
 dependencies = [
  "calamine",
  "chrono",

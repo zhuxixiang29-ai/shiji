@@ -268,10 +268,10 @@ pub fn list_plans_with(
             args.push(Value::Text(now_day.clone()));
             args.push(Value::Text(now_day.clone()));
         }
+        // 本周要看得见「这周做完了什么」：已完成的留在列表里（排序把它们沉到底部），
+        // 只把取消的挡在外面 —— 取消不算本周成果，另有「已取消」筛选口可查。
         "week" => {
-            sql.push_str(
-                " AND p.start_date <= ? AND p.end_date >= ? AND p.status NOT IN ('done', 'cancelled')",
-            );
+            sql.push_str(" AND p.start_date <= ? AND p.end_date >= ? AND p.status <> 'cancelled'");
             args.push(Value::Text(sunday));
             args.push(Value::Text(monday));
         }
@@ -1047,6 +1047,12 @@ mod tests {
         assert!(!w.iter().any(|p| p.id == overdue.id));
         // 周日单天计划仍在本周内（周一至周日），下周一才出界
         assert!(w.iter().any(|p| p.id == next_week.id));
+        // 本周要看得见已经完成的任务（沉在底部，但不该消失）
+        assert!(w.iter().any(|p| p.id == done_today.id));
+        // 完成的任务排在未完成之后
+        let done_at_pos = w.iter().position(|p| p.id == done_today.id).unwrap();
+        let todo_at_pos = w.iter().position(|p| p.id == in_today.id).unwrap();
+        assert!(done_at_pos > todo_at_pos);
 
         let d = list_plans(&db, Some("done"), None, None, None, None).unwrap();
         assert_eq!(d.len(), 1);

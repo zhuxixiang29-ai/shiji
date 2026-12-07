@@ -3,6 +3,7 @@ import {
   BellOff,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Circle,
   CircleDot,
   History,
@@ -77,6 +78,12 @@ interface Props {
   onAddChild: (plan: Plan) => void;
   /** 看这条任务的变更流水 */
   onShowEvents: (plan: Plan) => void;
+  /** 列表里实际渲染的子任务条数；0 或省略表示没有子任务 */
+  childCount?: number;
+  /** 子任务当前是否展开 */
+  childrenOpen?: boolean;
+  /** 展开/收起子任务 */
+  onToggleChildren?: () => void;
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -110,6 +117,9 @@ export function PlanRow({
   onPostpone,
   onAddChild,
   onShowEvents,
+  childCount = 0,
+  childrenOpen = false,
+  onToggleChildren,
 }: Props) {
   const done = plan.status === "done";
   const cancelled = plan.status === "cancelled";
@@ -140,11 +150,12 @@ export function PlanRow({
         cancelled ? " is-cancelled" : ""
       }${highlight ? " is-highlight" : ""}`}
       data-track={plan.track}
+      data-plan-id={plan.id}
       style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
     >
       <span className="plan-track-bar" aria-hidden />
 
-      <div className="page-header plan-row-head">
+      <div className="plan-row-head">
         <div className="plan-row-main">
           <button
             type="button"
@@ -243,44 +254,44 @@ export function PlanRow({
                 ))}
               </div>
             )}
-          </div>
-        </div>
 
-        <div className="plan-row-actions">
-          {!finished && (
-            <Button variant="primary" onClick={() => onFocus(plan)} disabled={busy}>
-              <Play size={15} aria-hidden />
-              专注这条
-            </Button>
-          )}
-          {overdue && (
-            <Button variant="ghost" onClick={() => onPostpone(plan)} disabled={busy}>
-              <CalendarClock size={16} aria-hidden />
-              顺延
-            </Button>
-          )}
-          {!isChild && (
-            <Button variant="ghost" onClick={() => onAddChild(plan)} disabled={busy}>
-              <ListPlus size={16} aria-hidden />
-              子任务
-            </Button>
-          )}
-          {(plan.postpone_count > 0 || done) && (
-            <Button variant="ghost" onClick={() => onShowEvents(plan)} aria-label="变更记录">
-              <History size={16} aria-hidden />
-            </Button>
-          )}
-          <Button variant="ghost" onClick={() => onCycleStatus(plan)} disabled={busy}>
-            <StatusIcon size={16} aria-hidden />
-            {cancelled ? "恢复" : `改为${PLAN_STATUS_LABEL[nextStatus(plan.status)]}`}
-          </Button>
-          <Button variant="ghost" onClick={() => onEdit(plan)}>
-            编辑
-          </Button>
-          <Button variant="danger" onClick={() => onDelete(plan)}>
-            <Trash2 size={16} aria-hidden />
-            删除
-          </Button>
+            <div className="plan-row-actions">
+              {!finished && (
+                <Button variant="primary" onClick={() => onFocus(plan)} disabled={busy}>
+                  <Play size={15} aria-hidden />
+                  专注这条
+                </Button>
+              )}
+              {overdue && (
+                <Button variant="ghost" onClick={() => onPostpone(plan)} disabled={busy}>
+                  <CalendarClock size={16} aria-hidden />
+                  顺延
+                </Button>
+              )}
+              {!isChild && (
+                <Button variant="ghost" onClick={() => onAddChild(plan)} disabled={busy}>
+                  <ListPlus size={16} aria-hidden />
+                  子任务
+                </Button>
+              )}
+              {(plan.postpone_count > 0 || done) && (
+                <Button variant="ghost" onClick={() => onShowEvents(plan)} aria-label="变更记录">
+                  <History size={16} aria-hidden />
+                </Button>
+              )}
+              <Button variant="ghost" onClick={() => onCycleStatus(plan)} disabled={busy}>
+                <StatusIcon size={16} aria-hidden />
+                {cancelled ? "恢复" : `改为${PLAN_STATUS_LABEL[nextStatus(plan.status)]}`}
+              </Button>
+              <Button variant="ghost" onClick={() => onEdit(plan)}>
+                编辑
+              </Button>
+              <Button variant="danger" onClick={() => onDelete(plan)}>
+                <Trash2 size={16} aria-hidden />
+                删除
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -289,6 +300,18 @@ export function PlanRow({
         <p className="muted plan-row-content" style={{ fontSize: "var(--font-size-sm)" }}>
           备注：{plan.note}
         </p>
+      )}
+
+      {childCount > 0 && onToggleChildren && (
+        <button
+          type="button"
+          className="plan-children-toggle"
+          onClick={onToggleChildren}
+          aria-expanded={childrenOpen}
+        >
+          <ChevronDown size={14} aria-hidden className={childrenOpen ? "is-open" : undefined} />
+          {childrenOpen ? "收起子任务" : `展开 ${childCount} 条子任务`}
+        </button>
       )}
     </div>
   );

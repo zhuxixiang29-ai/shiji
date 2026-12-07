@@ -58,6 +58,9 @@ const FILTERS: { key: PlanFilter; label: string }[] = [
 
 const TRACKS: (PlanTrack | "all")[] = ["all", "study", "work", "life"];
 
+/** 子任务不超过这个数就直接铺开，超过先收起 */
+const CHILD_OPEN_LIMIT = 3;
+
 /**
  * 计划与专注（0.9.0 合并）。
  *
@@ -104,6 +107,12 @@ export default function PlansPage() {
   const [focusTarget, setFocusTarget] = useState<{ planId: number; nonce: number } | null>(null);
   /** 从提醒条跳过来时要照亮的那一条任务 */
   const [highlightId, setHighlightId] = useState<number | null>(null);
+  /**
+   * 子任务展开状态：key 是父任务 id。
+   * 没点过的父任务按条数决定默认值 —— 3 条及以内直接铺开，多了先收起，
+   * 否则一条父任务能把整页占满。点过之后一律听用户的。
+   */
+  const [childOpen, setChildOpen] = useState<Record<number, boolean>>({});
   const dockRef = useRef<HTMLDivElement>(null);
 
   const reloadTags = useCallback(async () => {
@@ -341,12 +350,24 @@ export default function PlansPage() {
     const raw = new URLSearchParams(location.search).get("plan");
     const id = Number(raw);
     if (!raw || !Number.isFinite(id) || id <= 0 || loading) return;
-    const el = document.querySelector(`[data-plan-id="${id}"]`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    setHighlightId(id);
-    const t = window.setTimeout(() => setHighlightId(null), 3000);
-    return () => window.clearTimeout(t);
+    // 目标可能是被折叠起来的子任务：先把父任务展开，下一拍再去找它
+    const target = plans.find((p) => p.id === id);
+    const parentId = target?.parent_id ?? null;
+    if (parentId !== null) {
+      setChildOpen((m) => (m[parentId] ? m : { ...m, [parentId]: true }));
+    }
+    const reveal = () => {
+      const el = document.querySelector(`[data-plan-id="${id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightId(id);
+    };
+    const t = window.setTimeout(reveal, parentId === null ? 0 : 80);
+    const t2 = window.setTimeout(() => setHighlightId(null), 3080);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(t2);
+    };
   }, [location.search, loading, plans]);
 
   const hasExtraFilter = from !== "" || to !== "" || priority !== null || tagId !== null;
@@ -532,38 +553,22 @@ export default function PlansPage() {
                 <span className="num">{items.length}</span> 条
               </span>
             </div>
-            {items.map((p, i) => (
-              <div className="plan-node" key={p.id} data-plan-id={p.id}>
-                <PlanRow
-                  index={i}
-                  plan={p}
-                  busy={busy}
-                  highlight={highlightId === p.id}
-                  reminder={reminders.get(p.id) ?? null}
-                  onToggleDone={(plan) =>
-                    void setStatus(plan, plan.status === "done" ? "todo" : "done")
-                  }
-                  onCycleStatus={(plan) => void setStatus(plan, nextStatus(plan.status))}
-                  onEdit={(plan) => {
-                    setEditing(plan);
-                    setParentForNew(null);
-                    setFormOpen(true);
-                  }}
-                  onDelete={setPendingDelete}
-                  onFocus={sendToFocus}
-                  onPostpone={setPostponing}
-                  onAddChild={openChild}
-                  onShowEvents={setEventsPlan}
-                />
-                {(tree.children.get(p.id) ?? []).map((child, ci) => (
+            {items.map((p, i) => {
+              const kids = tree.children.get(p.id) ?? [];
+              const open = childOpen[p.id] ?? kids.length <= CHILD_OPEN_LIMIT;
+              return (
+                <div className="plan-node" key={p.id} data-plan-id={p.id}>
                   <PlanRow
-                    key={child.id}
-                    isChild
-                    index={ci}
-                    plan={child}
+                    index={i}
+                    plan={p}
                     busy={busy}
-                    highlight={highlightId === child.id}
-                    reminder={reminders.get(child.id) ?? null}
+                    highlight={highlightId === p.id}
+                    reminder={reminders.get(p.id) ?? null}
+                    childCount={kids.length}
+                    childrenOpen={open}
+                    onToggleChildren={() =>
+                      setChildOpen((m) => ({ ...m, [p.id]: !open }))
+                    }
                     onToggleDone={(plan) =>
                       void setStatus(plan, plan.status === "done" ? "todo" : "done")
                     }
@@ -579,9 +584,35 @@ export default function PlansPage() {
                     onAddChild={openChild}
                     onShowEvents={setEventsPlan}
                   />
-                ))}
-              </div>
-            ))}
+                  {open &&
+                    kids.map((child, ci) => (
+                      <PlanRow
+                        key={child.id}
+                        isChild
+                        index={ci}
+                        plan={child}
+                        busy={busy}
+                        highlight={highlightId === child.id}
+                        reminder={reminders.get(child.id) ?? null}
+                        onToggleDone={(plan) =>
+                          void setStatus(plan, plan.status === "done" ? "todo" : "done")
+                        }
+                        onCycleStatus={(plan) => void setStatus(plan, nextStatus(plan.status))}
+                        onEdit={(plan) => {
+                          setEditing(plan);
+                          setParentForNew(null);
+                          setFormOpen(true);
+                        }}
+                        onDelete={setPendingDelete}
+                        onFocus={sendToFocus}
+                        onPostpone={setPostponing}
+                        onAddChild={openChild}
+                        onShowEvents={setEventsPlan}
+                      />
+                    ))}
+                </div>
+              );
+            })}
           </section>
         ))
       )}

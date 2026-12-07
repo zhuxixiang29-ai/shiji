@@ -1922,8 +1922,10 @@ time {
   background: var(--track, var(--color-text-muted));
 }
 
+/* 一行计划分三层：勾选 + 正文，正文下面才是操作按钮。
+   按钮不再挤在右侧，标题长短不同也不会把按钮推到不同位置 —— 每行都从标题左缘起排。 */
 .plan-row-head {
-  align-items: flex-start;
+  display: block;
 }
 
 .plan-row-main {
@@ -1934,6 +1936,7 @@ time {
 }
 
 .plan-row-body {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -1969,7 +1972,37 @@ time {
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  margin-top: var(--space-3);
+}
+
+/* 子任务折叠开关：读起来像文字，点起来像按钮 */
+.plan-children-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-accent-text);
+  cursor: pointer;
+}
+
+.plan-children-toggle svg {
+  transition: transform 160ms var(--motion-ease);
+}
+
+.plan-children-toggle svg.is-open {
+  transform: rotate(180deg);
+}
+
+.plan-children-toggle:hover {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
 }
 
 .plan-row-content {
